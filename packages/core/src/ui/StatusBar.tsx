@@ -41,7 +41,12 @@ export function StatusBar() {
           <button className="sp-status-item" onClick={() => c.pickEol()} title="Line endings">{tab.eol === "CRLF" ? "Windows (CRLF)" : "Unix (LF)"}</button>
           <button className="sp-status-item" onClick={() => c.pickEncoding()} title="Encoding">{ENCODING_LABELS[tab.encoding]}</button>
           <button className="sp-status-item" onClick={() => c.pickLanguage()} title="Language mode">{LANGUAGE_LABELS[tab.language] ?? tab.language}</button>
-          {tab.readOnly && <span className="sp-status-item">Read-only</span>}
+          {(tab.tail || c.canTail(tab.id)) && (
+            <button className={`sp-status-item${tab.tail ? " on" : ""}`} onClick={() => void c.toggleTail(tab.id)} title={tab.tail ? "Tail mode is following this file (read-only). Click to stop." : "Follow data appended to this file (tail mode)"} aria-pressed={!!tab.tail}>
+              {tab.tail ? "● Tail" : "Tail"}
+            </button>
+          )}
+          {tab.readOnly && !tab.tail && <span className="sp-status-item">Read-only</span>}
         </>
       )}
       <span className="sp-status-item muted">{c.platform.name === "web" ? "Web" : "Desktop"}</span>

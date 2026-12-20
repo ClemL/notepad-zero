@@ -52,6 +52,11 @@ export interface FileSystemProvider {
   onExternalOpen?(cb: (refs: FileRef[]) => void): () => void;
   /** Files dropped on the window. */
   fromDataTransfer?(dt: DataTransfer): Promise<FileRef[]>;
+  /**
+   * Reads from `offset` to the current end of the file, plus the current size (tail mode). A size smaller than
+   * `offset` means the file was truncated or replaced.
+   */
+  readFrom?(ref: FileRef, offset: number): Promise<{ bytes: Uint8Array; size: number }>;
   /** Finds a direct child by name (used to read scratchpad.lint.json from a workspace root). */
   child?(dir: FileRef, name: string): Promise<FileRef | null>;
 }
@@ -196,6 +201,8 @@ export interface SessionTab {
   kind?: TabKind;
   /** For diff tabs: the two tab ids being compared. */
   diff?: { left: string; right: string };
+  /** Tail mode was on: resume following the file after restore. */
+  tail?: boolean;
 }
 
 export type TabKind = "text" | "diff" | "env" | "settings" | "large";

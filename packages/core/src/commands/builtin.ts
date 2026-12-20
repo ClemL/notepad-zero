@@ -120,6 +120,7 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "view.togglePreview", title: "Toggle Preview (Edit / Preview / Split)", category: "View", keys: ["ctrl+shift+v"], global: true, menu: { id: "view", group: 1, order: 2 }, run: () => c.cycleViewMode() },
     { id: "view.split", title: "Split Editor (Clone Tab)", category: "View", keys: ["ctrl+\\"], menu: { id: "view", group: 1, order: 3 }, run: () => c.toggleSplit() },
     { id: "view.compare", title: "Compare with Tab…", category: "View", keys: ["alt+d"], menu: { id: "view", group: 1, order: 4 }, run: () => c.compareWith() },
+    { id: "view.tail", title: "Tail Mode (Follow File)", category: "View", menu: { id: "view", group: 1, order: 5 }, when: () => c.canTail() || c.isTailing(), run: () => c.toggleTail() },
     { id: "view.nextTab", title: "Next Tab", category: "View", keys: ["ctrl+tab", "ctrl+pagedown"], global: true, run: () => c.cycleTab(1) },
     { id: "view.prevTab", title: "Previous Tab", category: "View", keys: ["ctrl+shift+tab", "ctrl+pageup"], global: true, run: () => c.cycleTab(-1) },
     { id: "view.wordWrap", title: "Toggle Word Wrap", category: "View", keys: ["alt+z"], menu: { id: "view", group: 2, order: 1 }, run: () => c.updateSettings({ wordWrap: !c.settings.wordWrap }) },
@@ -179,6 +180,8 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "run.selection", title: "Run Selection / Current Line", category: "Run", keys: ["f8"], global: true, menu: { id: "run", group: 1, order: 2 }, when: () => !!c.platform.runner, run: () => c.runScript(true) },
     { id: "run.stop", title: "Stop", category: "Run", keys: ["shift+f5"], global: true, menu: { id: "run", group: 1, order: 3 }, when: () => !!c.platform.runner, run: () => c.stopScript() },
     { id: "run.output", title: "Show Output", category: "Run", menu: { id: "run", group: 1, order: 4 }, when: () => !!c.platform.runner, run: () => c.showPanel("output") },
+    { id: "run.rerun", title: "Re-run Last", category: "Run", keys: ["ctrl+f5"], global: true, menu: { id: "run", group: 1, order: 5 }, when: () => !!c.platform.runner, run: () => c.rerun() },
+    { id: "run.history", title: "Run History…", category: "Run", menu: { id: "run", group: 1, order: 6 }, when: () => !!c.platform.runner, run: () => c.pickRunHistory() },
     { id: "run.sql", title: "Execute T-SQL (Azure SQL, Entra ID)", category: "Run", keys: ["ctrl+e"], menu: { id: "run", group: 2, order: 1 }, when: () => !!c.platform.sql, run: () => c.runSql() },
 
     // ---------------------------------------------------------------- Help

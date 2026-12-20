@@ -1,5 +1,5 @@
 import { createStore } from "zustand/vanilla";
-import type { Diagnostic, EncodingName, Eol, FileRef, RecentFile, SearchHit, SearchQuery, TabKind, ViewMode, ReplacePreview, SqlResultSet } from "../providers";
+import type { Diagnostic, EncodingName, Eol, FileRef, RecentFile, RunRequest, SearchHit, SearchQuery, TabKind, ViewMode, ReplacePreview, SqlResultSet } from "../providers";
 import { DEFAULT_SETTINGS, type Settings } from "../settings/settings";
 
 export interface Tab {
@@ -24,17 +24,37 @@ export interface Tab {
   /** Settings document: saving applies settings. */
   isSettings?: boolean;
   sizeBytes?: number;
+  /** Tail mode: following appended data on disk (read-only while on). */
+  tail?: boolean;
 }
 
 export interface OutputLine { stream: "stdout" | "stderr" | "info"; text: string; }
 
+/** A finished run kept in memory for this session (spec §4.4 run history). Never written to disk. */
+export interface RunRecord {
+  id: string;
+  title: string;
+  request: RunRequest;
+  commandLine?: string;
+  startedAt: number;
+  durationMs?: number;
+  exitCode?: number | null;
+  stopped?: boolean;
+  lines: OutputLine[];
+}
+
 export interface RunState {
   running: boolean;
+  title?: string;
   commandLine?: string;
   startedAt?: number;
   exitCode?: number | null;
   durationMs?: number;
   lines: OutputLine[];
+  /** Newest first. */
+  history: RunRecord[];
+  /** History record shown in the Output panel; undefined = the current/last run. */
+  viewing?: string;
 }
 
 export interface SearchState {
@@ -129,7 +149,7 @@ export const initialState = (): AppState => ({
     filter: "",
     collapsed: {},
   },
-  run: { running: false, lines: [] },
+  run: { running: false, lines: [], history: [] },
   sql: { running: false, resultSets: [], messages: [], readOnly: true },
   folderRoot: null,
   findInFilesOpen: false,

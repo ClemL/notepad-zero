@@ -73,6 +73,17 @@ class TauriFileSystemProvider implements FileSystemProvider {
     }
   }
 
+  async readFrom(ref: FileRef, offset: number): Promise<{ bytes: Uint8Array; size: number }> {
+    try {
+      const buf = await invoke<ArrayBuffer>("fs_read_from", { path: ref.path ?? ref.id, offset });
+      // First 8 bytes: the file's current length (little-endian u64); the rest: data from `offset`.
+      const size = Number(new DataView(buf, 0, 8).getBigUint64(0, true));
+      return { bytes: new Uint8Array(buf, 8), size };
+    } catch (e) {
+      throw mapError(e, ref);
+    }
+  }
+
   async writeBytes(ref: FileRef, bytes: Uint8Array): Promise<void> {
     try {
       await invoke("fs_write", bytes, { headers: { "x-path": encodeURIComponent(ref.path ?? ref.id) } });

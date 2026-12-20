@@ -1,4 +1,5 @@
 /** Messages between the UI and the grid data worker. The worker owns the dataset; the UI pages rows. */
+import type { LineOp } from "./csvEdit";
 
 export type Cell = string | number | boolean | null;
 
@@ -20,6 +21,17 @@ export interface LoadResult {
   path?: (string | number)[];
   error?: string;
   parseErrors?: number;
+  /** CSV only: cells can be edited and written back to the text. */
+  editable?: boolean;
+  /** CSV only: why editing is unavailable. */
+  editBlocked?: string;
+}
+
+export interface EditResult {
+  ops: LineOp[];
+  rowCount: number;
+  /** View index of an added row. */
+  viewRow?: number;
 }
 
 export interface ColumnStats {
@@ -42,7 +54,10 @@ export type Request =
   | { op: "filter"; filters: Record<number, string>; quick: string }
   | { op: "stats"; column: number }
   | { op: "export"; format: "csv" | "tsv"; range?: { r0: number; r1: number; c0: number; c1: number }; includeHeader: boolean }
-  | { op: "cellInfo"; row: number; column: number };
+  | { op: "cellInfo"; row: number; column: number }
+  | { op: "editCells"; cells: { row: number; column: number; value: string }[] }
+  | { op: "addRow" }
+  | { op: "deleteRows"; rows: number[] };
 
 export interface CellInfo {
   /** JSONPath-style breadcrumb, e.g. $.items[3].name */

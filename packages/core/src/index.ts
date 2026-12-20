@@ -13,6 +13,8 @@ export * from "./text/lineOps";
 export * from "./text/caseOps";
 export * from "./text/transforms";
 export * from "./text/language";
+export * from "./text/tail";
+export { CsvDocument, applyLineOps, scanRecords, type LineOp as CsvLineOp } from "./grid/csvEdit";
 export * from "./search/replaceEngine";
 export * from "./settings/settings";
 export * from "./env/pathTools";

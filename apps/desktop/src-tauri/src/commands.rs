@@ -51,6 +51,31 @@ pub async fn fs_read(path: String, st: State<'_, AppState>) -> R<Response> {
     Ok(Response::new(bytes))
 }
 
+/// Most bytes one `fs_read_from` call returns; tail mode calls again until it reaches the end.
+pub const READ_FROM_CAP: u64 = 16 * 1024 * 1024;
+
+/// Tail mode: the file's current length (8 bytes, little-endian) followed by the bytes from `offset` to the end
+/// (at most READ_FROM_CAP). A length below `offset` tells the caller the file was truncated or replaced.
+/// std opens with FILE_SHARE_READ | WRITE | DELETE on Windows, so a log another process holds open can be read.
+#[tauri::command]
+pub async fn fs_read_from(path: String, offset: u64, st: State<'_, AppState>) -> R<Response> {
+    let p = st.scope.check(Path::new(&path))?;
+    let out = blocking(move || read_from(&p, offset, READ_FROM_CAP).map_err(|e| io_err(&p, e))).await??;
+    Ok(Response::new(out))
+}
+
+pub fn read_from(p: &Path, offset: u64, cap: u64) -> std::io::Result<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(p)?;
+    let len = f.metadata()?.len();
+    let mut out = len.to_le_bytes().to_vec();
+    if len > offset {
+        f.seek(SeekFrom::Start(offset))?;
+        f.take((len - offset).min(cap)).read_to_end(&mut out)?;
+    }
+    Ok(out)
+}
+
 /// Body: raw bytes. Header `x-path`: URI-encoded absolute path. Writes temp + rename so a crash never
 /// leaves a truncated file; falls back to an in-place write where rename is not allowed (e.g. locked folder ACLs).
 #[tauri::command]
@@ -470,6 +495,25 @@ pub async fn ps_request(method: String, params: Value, st: State<'_, AppState>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_from_returns_length_and_tail() {
+        let dir = std::env::temp_dir().join(format!("sp-readfrom-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("app.log");
+        std::fs::write(&p, b"line1\nline2\n").unwrap();
+        let out = read_from(&p, 6, READ_FROM_CAP).unwrap();
+        assert_eq!(u64::from_le_bytes(out[..8].try_into().unwrap()), 12);
+        assert_eq!(&out[8..], b"line2\n");
+        // Capped read, then nothing new, then truncation reports the smaller length.
+        assert_eq!(&read_from(&p, 0, 3).unwrap()[8..], b"lin");
+        assert_eq!(read_from(&p, 12, READ_FROM_CAP).unwrap().len(), 8);
+        std::fs::write(&p, b"x").unwrap();
+        let out = read_from(&p, 12, READ_FROM_CAP).unwrap();
+        assert_eq!(u64::from_le_bytes(out[..8].try_into().unwrap()), 1);
+        assert_eq!(out.len(), 8);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn decodes_percent_paths() {

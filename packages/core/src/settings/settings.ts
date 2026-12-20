@@ -26,7 +26,9 @@ export interface Settings {
   jsonAllowComments: boolean;
   lint: { enabled: boolean; debounceMs: number; rules: Record<string, RuleLevel> };
   grid: { previewRowCap: number; flattenJson: boolean };
-  run: { shell: Shell; loadProfile: boolean; executionPolicyBypass: boolean; promptForParameters: boolean };
+  run: { shell: Shell; loadProfile: boolean; executionPolicyBypass: boolean; promptForParameters: boolean; historyLimit: number };
+  /** Tail mode: how often to check a followed file for appended data. */
+  tail: { intervalMs: number };
   azureDevOps: { linkWorkItems: boolean; organization: string; project: string };
   recentLimit: number;
   keybindings: Keybinding[];
@@ -49,7 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
   jsonAllowComments: false,
   lint: { enabled: true, debounceMs: 750, rules: {} },
   grid: { previewRowCap: 200_000, flattenJson: true },
-  run: { shell: "pwsh", loadProfile: false, executionPolicyBypass: false, promptForParameters: true },
+  run: { shell: "pwsh", loadProfile: false, executionPolicyBypass: false, promptForParameters: true, historyLimit: 20 },
+  tail: { intervalMs: 1000 },
   azureDevOps: { linkWorkItems: true, organization: "inscriptrx", project: "Org" },
   recentLimit: 20,
   keybindings: [],

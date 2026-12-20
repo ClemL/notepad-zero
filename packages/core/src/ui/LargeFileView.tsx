@@ -22,6 +22,15 @@ export function LargeFileView({ tab }: { tab: Tab }) {
   const [hit, setHit] = useState<{ line: number; col: number } | null>(null);
   const lastOffset = useRef(0);
   useEffect(() => { lastOffset.current = 0; setHit(null); }, [find]);
+  // Tail mode: keep following the end while the view is at the bottom.
+  const atBottom = useRef(true);
+  const onScroll = () => {
+    const el = scroll.current;
+    if (el) atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - LINE_H * 2;
+  };
+  useEffect(() => {
+    if (tab.tail && atBottom.current && starts.length) virt.scrollToIndex(starts.length - 1, { align: "end" });
+  }, [tab.tail, starts.length, virt]);
 
   const lineAt = (offset: number) => {
     let lo = 0, hi = starts.length - 1;
@@ -44,11 +53,11 @@ export function LargeFileView({ tab }: { tab: Tab }) {
   return (
     <div className="sp-large">
       <div className="sp-toolbar">
-        <span className="muted">Large-file mode (read-only) · {starts.length.toLocaleString()} lines</span>
+        <span className="muted">Large-file mode (read-only){tab.tail ? " · following (tail)" : ""} · {starts.length.toLocaleString()} lines</span>
         <input className="sp-input small" placeholder="Go to line" value={goto} onChange={(e) => setGoto(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const n = Math.max(1, Math.min(starts.length, parseInt(goto, 10) || 1)); virt.scrollToIndex(n - 1, { align: "center" }); setHit({ line: n - 1, col: -1 }); } }} />
         <input className="sp-input small" placeholder="Find (Enter = next)" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") findNext(); }} />
       </div>
-      <div className="sp-large-scroll" ref={scroll}>
+      <div className="sp-large-scroll" ref={scroll} onScroll={onScroll}>
         <div style={{ height: virt.getTotalSize(), position: "relative", minWidth: "100%" }}>
           {virt.getVirtualItems().map((vi) => {
             const t = lineText(vi.index);

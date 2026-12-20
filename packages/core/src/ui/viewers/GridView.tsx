@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { GridClient } from "../../grid/client";
-import type { Cell, CellInfo, ColumnStats, LoadRequest, LoadResult } from "../../grid/protocol";
+import type { Cell, CellInfo, ColumnStats, EditResult, LoadRequest, LoadResult } from "../../grid/protocol";
 import { useApp, useController } from "../hooks";
 import type { Tab } from "../../session/store";
 import { sniffDelimiter } from "@scratchpad/lint-web";
@@ -22,13 +22,25 @@ export interface DataGridProps {
   exportName: string;
   toolbar?: React.ReactNode;
   footer?: React.ReactNode;
+  /** CSV write-back: present when cells may be edited. */
+  edit?: GridEditing;
 }
+
+export interface GridEditing {
+  /** Applies the worker's line operations to the text buffer; false means the grid must reload. */
+  apply(result: EditResult): boolean;
+  undo(redo?: boolean): void;
+  /** Adding rows needs every record loaded (no row cap), so the new line lands at the end of the file. */
+  canAddRow: boolean;
+}
+
+type Editing = { r: number; c: number; value: string; original: string };
 
 /**
  * Virtualized grid over a GridClient (worker-held data): sort, per-column filter, quick filter, resize,
  * range selection, copy as TSV (Excel-friendly), export view as CSV, column stats on header click.
  */
-export function DataGrid({ client, info, generation, onCellInfo, onDrill, exportName, toolbar, footer }: DataGridProps) {
+export function DataGrid({ client, info, generation, onCellInfo, onDrill, exportName, toolbar, footer, edit }: DataGridProps) {
   const c = useController();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [rowCount, setRowCount] = useState(info.rowCount);
@@ -44,11 +56,14 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
   const loading = useRef(new Set<number>());
   const [, force] = useState(0);
   const dragging = useRef(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const editingRef = useRef<Editing | null>(null);
+  editingRef.current = editing;
 
   useEffect(() => {
     setRowCount(info.rowCount);
     setWidths(info.columns.map((h) => clampW(h.length * 8 + 40)));
-    setSort(null); setFilters({}); setQuick(""); setSel(null); setStats(null);
+    setSort(null); setFilters({}); setQuick(""); setSel(null); setStats(null); setEditing(null);
     cache.current.clear(); loading.current.clear();
     setViewGen((g) => g + 1);
   }, [info, generation]);
@@ -136,8 +151,112 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
     if (ref) c.toast(`Exported ${rowCount.toLocaleString()} rows to ${ref.name}.`, "success");
   };
 
+  // ------------------------------------------------------------ editing (CSV write-back)
+  const refreshAfterEdit = (res: EditResult): boolean => {
+    if (!edit?.apply(res)) return false;
+    cache.current.clear(); loading.current.clear();
+    setRowCount(res.rowCount); setViewGen((g) => g + 1);
+    return true;
+  };
+
+  const writeCells = async (cells: { row: number; column: number; value: string }[]) => {
+    if (!edit || !cells.length) return;
+    refreshAfterEdit(await client.editCells(cells));
+  };
+
+  const cellText = (r: number, ci: number): string => {
+    const v = cache.current.get(Math.floor(r / BLOCK))?.[r % BLOCK]?.[ci];
+    return v === null || v === undefined ? "" : String(v);
+  };
+
+  const beginEdit = (r: number, ci: number, initial?: string) => {
+    if (!edit || r < 0 || r >= rowCount) return;
+    const original = cellText(r, ci);
+    setEditing({ r, c: ci, value: initial ?? original, original });
+  };
+
+  /** Commits the open editor (if any) and optionally moves the selection. */
+  const commitEdit = async (move?: [number, number]) => {
+    const ed = editingRef.current;
+    if (!ed) return;
+    editingRef.current = null;
+    setEditing(null);
+    if (ed.value !== ed.original) await writeCells([{ row: ed.r, column: ed.c, value: ed.value }]);
+    if (move) {
+      const r = Math.max(0, Math.min(rowCount - 1, ed.r + move[0]));
+      const ci = Math.max(0, Math.min(info.columns.length - 1, ed.c + move[1]));
+      selectCell(r, ci, false);
+      virt.scrollToIndex(r, { align: "auto" });
+    }
+    scrollRef.current?.focus();
+  };
+
+  const cancelEdit = () => { setEditing(null); scrollRef.current?.focus(); };
+
+  const selRows = (): number[] => {
+    if (!sel) return [];
+    const out: number[] = [];
+    for (let r = Math.min(sel.r0, sel.r1); r <= Math.max(sel.r0, sel.r1); r++) out.push(r);
+    return out;
+  };
+
+  const clearSelection = async () => {
+    if (!sel) return;
+    const cells: { row: number; column: number; value: string }[] = [];
+    for (const r of selRows()) for (let ci = Math.min(sel.c0, sel.c1); ci <= Math.max(sel.c0, sel.c1); ci++) cells.push({ row: r, column: ci, value: "" });
+    await writeCells(cells);
+  };
+
+  const addRow = async () => {
+    if (!edit?.canAddRow) return;
+    const res = await client.addRow();
+    if (!refreshAfterEdit(res)) return;
+    if (res.viewRow !== undefined) {
+      const r = res.viewRow;
+      setTimeout(() => { virt.scrollToIndex(r, { align: "auto" }); selectCell(r, 0, false); }, 0);
+    }
+  };
+
+  const deleteRows = async () => {
+    const rows = selRows();
+    if (!edit || !rows.length) return;
+    if (refreshAfterEdit(await client.deleteRows(rows))) setSel(null);
+  };
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    if (!edit || !sel || editingRef.current) return;
+    const text = e.clipboardData.getData("text/plain");
+    if (!text) return;
+    e.preventDefault();
+    const grid = text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+    const top = Math.min(sel.r0, sel.r1), left = Math.min(sel.c0, sel.c1);
+    const cells: { row: number; column: number; value: string }[] = [];
+    if (grid.length === 1 && grid[0].length === 1) {
+      // One value into a range fills the range (as in Excel).
+      for (const r of selRows()) for (let ci = left; ci <= Math.max(sel.c0, sel.c1); ci++) cells.push({ row: r, column: ci, value: grid[0][0] });
+    } else {
+      let dropped = 0;
+      grid.forEach((line, dr) => line.forEach((v, dc) => {
+        const r = top + dr, ci = left + dc;
+        if (r < rowCount && ci < info.columns.length) cells.push({ row: r, column: ci, value: v });
+        else dropped++;
+      }));
+      if (dropped) c.toast(`${dropped.toLocaleString()} pasted value(s) fell outside the grid and were skipped.`);
+    }
+    void writeCells(cells);
+  };
+
   const onKey = (e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { e.preventDefault(); void copy(e.shiftKey); return; }
+    if (e.target !== e.currentTarget) return; // keys typed in the cell editor or a filter box
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (edit && ctrl && e.key.toLowerCase() === "z") { e.preventDefault(); edit.undo(e.shiftKey); return; }
+    if (edit && ctrl && e.key.toLowerCase() === "y") { e.preventDefault(); edit.undo(true); return; }
+    if (edit && sel && !ctrl && !e.altKey) {
+      if (e.key === "F2" || e.key === "Enter") { e.preventDefault(); beginEdit(sel.r1, sel.c1); return; }
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); void clearSelection(); return; }
+      if (e.key.length === 1) { e.preventDefault(); beginEdit(sel.r1, sel.c1, e.key); return; }
+    }
+    if (ctrl && e.key.toLowerCase() === "c") { e.preventDefault(); void copy(e.shiftKey); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setSel({ r0: 0, c0: 0, r1: rowCount - 1, c1: info.columns.length - 1 }); return; }
     if (!sel) return;
     const mv: Record<string, [number, number]> = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], PageDown: [20, 0], PageUp: [-20, 0] };
@@ -172,8 +291,16 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
         <button className="sp-btn small" disabled={!sel} onClick={() => void copy(false)} title="Ctrl+C">Copy</button>
         <button className="sp-btn small" disabled={!sel} onClick={() => void copy(true)} title="Ctrl+Shift+C">Copy with headers</button>
         <button className="sp-btn small" onClick={() => void exportCsv()}>Export view as CSV</button>
+        {edit && (
+          <span className="sp-status-group" role="group" aria-label="Edit rows">
+            <button className="sp-btn small" disabled={!edit.canAddRow} onClick={() => void addRow()} title={edit.canAddRow ? "Append an empty row" : "Load all rows first"}>+ Row</button>
+            <button className="sp-btn small" disabled={!sel} onClick={() => void deleteRows()}>Delete row(s)</button>
+            <button className="sp-btn small" onClick={() => edit.undo(false)} title="Ctrl+Z">Undo</button>
+            <button className="sp-btn small" onClick={() => edit.undo(true)} title="Ctrl+Y">Redo</button>
+          </span>
+        )}
       </div>
-      <div className="sp-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKey} role="grid" aria-rowcount={rowCount} aria-colcount={info.columns.length}>
+      <div className="sp-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKey} onPaste={onPaste} role="grid" aria-rowcount={rowCount} aria-colcount={info.columns.length} aria-readonly={!edit}>
         <div style={{ height: virt.getTotalSize() + headerH, width: totalWidth, position: "relative" }}>
           <div className="sp-grid-header" style={{ width: totalWidth, height: headerH }}>
             <div className="sp-grid-hcell rownum" style={{ width: ROWNUM_W, left: 0 }}>#</div>
@@ -213,7 +340,10 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
                       onMouseDown={(e) => { if (e.button !== 0) return; dragging.current = true; selectCell(vi.index, ci, e.shiftKey); scrollRef.current?.focus(); }}
                       onMouseEnter={(e) => { if (dragging.current && e.buttons === 1 && sel) setSel({ ...sel, r1: vi.index, c1: ci }); }}
                       onMouseUp={() => { dragging.current = false; }}
-                      onDoubleClick={() => { if (onDrill) void client.cellInfo(vi.index, ci).then((ci2) => { if (ci2.drillable) onDrill(ci2); }); }}
+                      onDoubleClick={() => {
+                        if (onDrill) void client.cellInfo(vi.index, ci).then((ci2) => { if (ci2.drillable) onDrill(ci2); });
+                        else if (edit) beginEdit(vi.index, ci);
+                      }}
                       title={row ? String(v ?? "") : ""}
                     >
                       {row ? (v === null || v === undefined ? "" : String(v)) : "…"}
@@ -223,6 +353,24 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
               </div>
             );
           })}
+          {editing && (
+            <input
+              className="sp-grid-editor"
+              aria-label="Edit cell"
+              autoFocus
+              value={editing.value}
+              style={{ top: editing.r * ROW_H + headerH, left: offsets[editing.c], width: Math.max(widths[editing.c], 120), height: ROW_H }}
+              onChange={(e) => { const value = e.target.value; setEditing((ed) => (ed ? { ...ed, value } : ed)); }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") { e.preventDefault(); void commitEdit([e.shiftKey ? -1 : 1, 0]); }
+                else if (e.key === "Tab") { e.preventDefault(); void commitEdit([0, e.shiftKey ? -1 : 1]); }
+                else if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+              }}
+              onBlur={() => void commitEdit()}
+              onMouseDown={(e) => e.stopPropagation()}
+            />
+          )}
         </div>
       </div>
       {stats && (
@@ -259,7 +407,15 @@ const DELIMS: [string, string][] = [["", "Auto"], [",", "Comma"], [";", "Semicol
 
 /** CSV/TSV and JSON/JSONL grid previews. */
 export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "csv" | "json" }) {
+  const c = useController();
   const settings = useApp((s) => s.settings.grid);
+  /** Model version the worker's rows and line spans match; -1 = unknown (no editing until the next load). */
+  const synced = useRef(-1);
+  /** True while the grid's own edit is being applied to the model. */
+  const applying = useRef(false);
+  /** Load options of the data the worker holds; a text change alone can be the grid's own edit. */
+  const loadedKey = useRef("");
+  const [reloadTick, setReloadTick] = useState(0);
   const client = useMemo(() => new GridClient(), []);
   useEffect(() => () => client.dispose(), [client]);
   const [info, setInfo] = useState<LoadResult | null>(null);
@@ -273,8 +429,15 @@ export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "c
   const [cell, setCell] = useState<CellInfo | null>(null);
   const isLines = tab.language === "jsonl" || /\.(jsonl|ndjson)$/i.test(tab.fileRef?.name ?? "");
 
+  const optsKey = JSON.stringify([kind, delimiter, header, flatten, path, isLines, loadAll, settings.previewRowCap, tab.language, reloadTick]);
   useEffect(() => {
+    const model = c.models.get(tab.id);
+    // The grid's own edit: the worker already holds this text, so keep sort, filters and scroll position.
+    if (kind === "csv" && model && optsKey === loadedKey.current && (applying.current || (model.getAlternativeVersionId() === synced.current && c.getText(tab.id) === text))) return;
+    loadedKey.current = optsKey;
     let cancelled = false;
+    const version = kind === "csv" && model && c.getText(tab.id) === text ? model.getAlternativeVersionId() : -1;
+    synced.current = -1;
     setBusy(true);
     const cap = loadAll ? undefined : settings.previewRowCap;
     const req: LoadRequest = kind === "csv"
@@ -283,11 +446,30 @@ export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "c
     const start = performance.now();
     void client.load(req).then((r) => {
       if (cancelled) return;
+      synced.current = version;
       setInfo(r); setGen((g) => g + 1); setBusy(false); setCell(null);
       if (import.meta.env?.DEV) console.debug(`grid load ${Math.round(performance.now() - start)} ms, ${r.totalRows} rows`);
     }).catch((e: Error) => { if (!cancelled) { setInfo({ columns: [], rowCount: 0, totalRows: 0, truncated: false, error: e.message }); setBusy(false); } });
     return () => { cancelled = true; };
-  }, [client, text, kind, delimiter, header, flatten, path, isLines, loadAll, settings.previewRowCap, tab.language]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, text, optsKey]);
+
+  const reloadGrid = (why: string) => { synced.current = -1; c.toast(why); setReloadTick((t) => t + 1); };
+  const canEdit = kind === "csv" && tab.kind === "text" && !tab.readOnly && !tab.tail && !!info?.editable;
+  const edit: GridEditing | undefined = canEdit ? {
+    canAddRow: !info?.truncated,
+    apply: (res) => {
+      const model = c.models.get(tab.id);
+      if (!model || model.getAlternativeVersionId() !== synced.current) { reloadGrid("The text changed since the grid loaded it; the grid was reloaded. Repeat the edit."); return false; }
+      applying.current = true;
+      let v: number | null;
+      try { v = c.applyLineOps(tab.id, res.ops); } finally { applying.current = false; }
+      if (v === null) { reloadGrid("The edit could not be applied to the text; the grid was reloaded."); return false; }
+      synced.current = v;
+      return true;
+    },
+    undo: (redo) => { c.undoTab(tab.id, redo); },
+  } : undefined;
 
   const toolbar = kind === "csv" ? (
     <>
@@ -321,12 +503,20 @@ export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "c
       onCellInfo={kind === "json" ? setCell : undefined}
       onDrill={kind === "json" ? (ci) => setPath(ci.pathParts) : undefined}
       toolbar={<>{toolbar}{busy && <span className="muted">Parsing…</span>}</>}
+      edit={edit}
       footer={
         <>
           {info.truncated && (
             <span className="warn">Showing the first {info.rowCount.toLocaleString()} rows. <button className="sp-link-btn" onClick={() => setLoadAll(true)}>Load all</button></span>
           )}
           {!!info.parseErrors && <span className="warn">{info.parseErrors.toLocaleString()} parse issue(s); see Problems.</span>}
+          {kind === "csv" && tab.kind === "text" && (
+            canEdit
+              ? <span className="sp-grid-note">Double-click, F2 or type to edit; changes go to the text (Ctrl+Z undoes).</span>
+              : tab.tail ? <span className="sp-grid-note">Read-only while tail mode is on.</span>
+              : info.editBlocked ? <span className="warn">{info.editBlocked}</span>
+              : tab.readOnly ? <span className="sp-grid-note">Read-only.</span> : null
+          )}
           {kind === "json" && cell?.path && <span className="mono">{cell.path}{cell.drillable ? "  (double-click to open)" : ""}</span>}
         </>
       }

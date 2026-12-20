@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import Papa from "papaparse";
-import type { Cell, CellInfo, ColumnStats, LoadRequest, LoadResult, Request } from "./protocol";
+import type { Cell, CellInfo, ColumnStats, EditResult, LoadRequest, LoadResult, Request } from "./protocol";
+import { CsvDocument, type LineOp } from "./csvEdit";
 
 /**
  * Grid data worker (spec §4.5): parses CSV (PapaParse) / JSON / JSONL off the UI thread and keeps the
@@ -18,6 +19,8 @@ let basePath: (string | number)[] = [];
 let view: number[] = []; // view row -> source row
 let sortState: { column: number; dir: "asc" | "desc" } | null = null;
 let filterState: { filters: Record<number, string>; quick: string } = { filters: {}, quick: "" };
+/** CSV write-back table; null when the dataset is not an editable CSV. */
+let csvDoc: CsvDocument | null = null;
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -125,7 +128,7 @@ function finish(truncated: boolean, totalRows: number, keys?: string[]): LoadRes
 }
 
 function loadCsv(req: Extract<LoadRequest, { kind: "csv" }>): LoadResult {
-  raw = null; rawKeys = null; jsonMode = undefined; basePath = [];
+  raw = null; rawKeys = null; jsonMode = undefined; basePath = []; csvDoc = null;
   const res = Papa.parse<string[]>(req.text, {
     delimiter: req.delimiter || "",
     skipEmptyLines: "greedy",
@@ -154,7 +157,57 @@ function loadCsv(req: Extract<LoadRequest, { kind: "csv" }>): LoadResult {
   const r = finish(truncated, rows.length);
   r.delimiter = delimiter;
   r.parseErrors = res.errors.length;
+  // Editing needs an exact map from rows to text lines. Refuse when the scanner and PapaParse disagree
+  // (malformed quoting) rather than risk writing to the wrong line.
+  const doc = CsvDocument.parse(req.text, delimiter, req.header, req.rowCap ?? Infinity);
+  if (res.errors.some((e) => e.type === "Quotes")) r.editBlocked = "Editing is off: the file has unbalanced quotes.";
+  else if (doc.records.length !== rows.length) r.editBlocked = "Editing is off: rows could not be matched to lines.";
+  else { csvDoc = doc; r.editable = true; }
   return r;
+}
+
+function requireDoc(): CsvDocument {
+  if (!csvDoc) throw new Error("This grid is not editable.");
+  return csvDoc;
+}
+
+function editCells(cells: { row: number; column: number; value: string }[]): EditResult {
+  const doc = requireDoc();
+  const byRow = new Map<number, Map<number, string>>();
+  for (const cell of cells) {
+    const src = view[cell.row];
+    if (src === undefined) continue;
+    const m = byRow.get(src) ?? new Map<number, string>();
+    m.set(cell.column, cell.value);
+    byRow.set(src, m);
+  }
+  const ops: LineOp[] = [];
+  for (const [src, changes] of byRow) {
+    ops.push(doc.editRow(src, changes));
+    const row = rows[src];
+    for (const [col, v] of changes) {
+      while (row.length <= col) row.push("");
+      row[col] = v;
+    }
+  }
+  return { ops, rowCount: view.length };
+}
+
+function addRow(): EditResult {
+  const doc = requireDoc();
+  const values = columns.map(() => "");
+  const op = doc.addRow(values);
+  rows.push(values);
+  const n = applyView();
+  return { ops: [op], rowCount: n, viewRow: view.indexOf(rows.length - 1) };
+}
+
+function deleteRows(viewRows: number[]): EditResult {
+  const doc = requireDoc();
+  const srcs = [...new Set(viewRows.map((v) => view[v]).filter((x) => x !== undefined))];
+  const ops = doc.deleteRows(srcs);
+  for (const s of [...srcs].sort((a, b) => b - a)) rows.splice(s, 1);
+  return { ops, rowCount: applyView() };
 }
 
 function isNullish(v: Cell): boolean { return v === null || v === ""; }
@@ -288,6 +341,7 @@ self.onmessage = (ev: MessageEvent<{ id: number; msg: Request }>) => {
     switch (msg.op) {
       case "load": {
         const req = msg.req;
+        if (req.kind !== "csv") csvDoc = null;
         if (req.kind === "csv") result = loadCsv(req);
         else if (req.kind === "json") result = loadJson(req);
         else if (req.kind === "env") {
@@ -322,6 +376,15 @@ self.onmessage = (ev: MessageEvent<{ id: number; msg: Request }>) => {
         break;
       case "cellInfo":
         result = cellInfo(msg.row, msg.column);
+        break;
+      case "editCells":
+        result = editCells(msg.cells);
+        break;
+      case "addRow":
+        result = addRow();
+        break;
+      case "deleteRows":
+        result = deleteRows(msg.rows);
         break;
     }
     (self as unknown as Worker).postMessage({ id, ok: true, result });

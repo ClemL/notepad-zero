@@ -268,3 +268,5 @@ mark { background: var(--mark); color: inherit; }
 .sp-path-editor { display: grid; grid-template-columns: 1fr auto; gap: 8px; max-height: 55vh; }
 .sp-path-editor .sp-list { overflow: auto; border: 1px solid var(--border); }
 .sp-path-buttons { display: flex; flex-direction: column; gap: 6px; }
+.sp-grid-editor { position: absolute; z-index: 3; box-sizing: border-box; border: 2px solid var(--accent, #2f81f7); background: var(--input); color: var(--fg); padding: 0 4px; font: inherit; outline: none; }
+.sp-grid-note { color: var(--muted, #888); }

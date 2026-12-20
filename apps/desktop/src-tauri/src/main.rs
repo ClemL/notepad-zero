@@ -94,6 +94,7 @@ fn main() {
             commands::startup_files,
             commands::app_exit,
             commands::fs_read,
+            commands::fs_read_from,
             commands::fs_write,
             commands::fs_stat,
             commands::fs_open_dialog,

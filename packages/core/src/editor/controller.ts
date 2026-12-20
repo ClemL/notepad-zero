@@ -7,15 +7,18 @@ import {
   type FileRef,
   type Platform,
   type RunHandle,
+  type RunRequest,
   type SearchHit,
   type SessionState,
   type SessionTab,
   type ViewMode,
 } from "../providers";
-import { createAppStore, updateTab, type AppState, type DialogButton, type DialogRequest, type PanelId, type QuickPickItem, type Tab } from "../session/store";
+import { createAppStore, updateTab, type AppState, type DialogButton, type DialogRequest, type PanelId, type QuickPickItem, type RunRecord, type Tab } from "../session/store";
 import { CommandRegistry } from "../commands/registry";
 import { mergeSettings, type Settings } from "../settings/settings";
-import { decodeFile, encodeFile, ENCODING_LABELS, ALL_ENCODINGS, UnencodableCharacterError } from "../text/encoding";
+import { createStreamDecoder, decodeFile, encodeFile, ENCODING_LABELS, ALL_ENCODINGS, UnencodableCharacterError } from "../text/encoding";
+import { LineBreakNormalizer } from "../text/tail";
+import type { LineOp } from "../grid/csvEdit";
 import { detectLanguage, hasPreview, LANGUAGE_LABELS } from "../text/language";
 import { LintService } from "../lint/service";
 import { findMatches, replaceAllInText, InvalidPatternError } from "../search/replaceEngine";
@@ -48,6 +51,18 @@ export interface TextTabInit {
 
 const SETTINGS_TITLE = "settings.json";
 
+/** Per-tab state while tail mode follows a file. */
+interface TailState {
+  offset: number;
+  decode: (bytes: Uint8Array) => string;
+  eol: LineBreakNormalizer;
+  timer: ReturnType<typeof setInterval>;
+  busy: boolean;
+  again: boolean;
+  /** readOnly before tail mode was turned on. */
+  wasReadOnly: boolean;
+}
+
 /**
  * The application controller: owns Monaco models, tab lifecycle, session persistence,
  * file I/O through the platform providers, and the command registry.
@@ -73,6 +88,12 @@ export class EditorController {
   private sessionDirty = false;
   private sessionTimer?: ReturnType<typeof setInterval>;
   private runHandle?: RunHandle;
+  /** Whether the last Output line is still open (no line break seen yet), and from which stream. */
+  private runStopRequested = false;
+  private outputOpen: "stdout" | "stderr" | "info" | null = null;
+  private readonly tails = new Map<string, TailState>();
+  /** Set while tail mode writes to a model, so the change is not counted as an edit. */
+  private tailWriting = false;
   private searchAbort?: AbortController;
   private toastSeq = 0;
 
@@ -169,6 +190,7 @@ export class EditorController {
     for (const d of this.disposers) d();
     if (this.sessionTimer) clearInterval(this.sessionTimer);
     for (const w of this.watchers.values()) w();
+    for (const id of [...this.tails.keys()]) this.stopTail(id, true);
   }
 
   private restartSessionTimer(): void {
@@ -190,6 +212,7 @@ export class EditorController {
     this.monaco.editor.setTheme(next.theme === "dark" ? "vs-dark" : "vs");
     if (typeof document !== "undefined") document.documentElement.dataset.theme = next.theme;
     if (prev.sessionSaveIntervalSec !== next.sessionSaveIntervalSec) this.restartSessionTimer();
+    if (prev.tail.intervalMs !== next.tail.intervalMs) for (const [id, st] of this.tails) { clearInterval(st.timer); st.timer = this.tailTimer(id); }
     if (JSON.stringify(prev.lint) !== JSON.stringify(next.lint) || prev.jsonAllowComments !== next.jsonAllowComments) this.lint.relintAll();
     if (persist) void this.platform.settings.save(next);
   }
@@ -220,6 +243,7 @@ export class EditorController {
         viewMode: t.viewMode,
         kind: t.kind,
         diff: t.diff,
+        tail: this.tails.has(t.id) || undefined,
         content: model && (t.dirty || !t.fileRef || !this.platform.fs.canRestoreRefs) ? model.getValue(this.monaco.editor.EndOfLinePreference.LF) : undefined,
         cursor: pos ? { line: pos.lineNumber, column: pos.column } : undefined,
         scrollTop: vs?.viewState?.scrollTop,
@@ -240,6 +264,7 @@ export class EditorController {
     if (!saved || saved.version !== 1) return;
     this.store.setState({ untitledCounter: saved.untitledCounter ?? 0, recent: saved.recent ?? [] });
     const diffTabs: SessionTab[] = [];
+    const tailIds: string[] = [];
     for (const st of saved.tabs) {
       if (st.kind === "diff") { diffTabs.push(st); continue; }
       if (st.kind === "env") { if (this.platform.env) this.openEnvironment(false); continue; }
@@ -253,6 +278,7 @@ export class EditorController {
           await this.openRef(st.fileRef, { activate: false, id: st.id, viewMode: st.viewMode, language: st.language, quietMissing: true, fromSession: true });
         }
         if (st.cursor || st.scrollTop) this.viewStates.set(st.id, fakeViewState(st));
+        if (st.tail) tailIds.push(st.id);
       } catch (e) {
         console.warn("Could not restore tab", st.title, e);
       }
@@ -262,6 +288,7 @@ export class EditorController {
     }
     const active = saved.activeTabId && this.getTab(saved.activeTabId) ? saved.activeTabId : this.state.tabs[0]?.id ?? null;
     this.store.setState({ activeId: active });
+    for (const id of tailIds) if (this.canTail(id)) await this.startTail(id).catch((e) => console.warn("Could not resume tail mode", e));
   }
 
   // ---------------------------------------------------------------- tabs
@@ -303,6 +330,12 @@ export class EditorController {
   private onModelChanged(id: string): void {
     const model = this.models.get(id);
     if (!model) return;
+    if (this.tailWriting) {
+      // Data appended from disk is the file's content, not an edit.
+      this.savedVersions.set(id, model.getAlternativeVersionId());
+      this.lint.schedule(id);
+      return;
+    }
     const dirty = model.getAlternativeVersionId() !== this.savedVersions.get(id) || this.metaDirty.has(id);
     const tab = this.getTab(id);
     if (tab && tab.dirty !== dirty) updateTab(this.store, id, { dirty });
@@ -383,6 +416,7 @@ export class EditorController {
       split: s.split.rightId === id ? { ...s.split, rightId: null } : s.split,
     }));
     this.lint.clear(id);
+    this.stopTail(id, true);
     this.watchers.get(id)?.();
     this.watchers.delete(id);
     this.bookmarks.forget(id);
@@ -555,6 +589,8 @@ export class EditorController {
     const tab = this.getTab(id);
     if (!tab || !id || tab.kind !== "text" || tab.needsPermission) return false;
     if (tab.isSettings) return this.saveSettingsTab(id);
+    // Writing a followed file back would race the program appending to it.
+    if (this.tails.has(id)) { this.toast("Tail mode is on: turn it off before saving this file."); return false; }
     if (!tab.fileRef || !this.platform.fs.canWriteInPlace) return this.saveAs(id);
     const text = this.getText(id);
     const bytes = await this.encodeWithFallback(tab, text);
@@ -601,6 +637,7 @@ export class EditorController {
   async reload(id: string | null = this.state.activeId): Promise<void> {
     const tab = this.getTab(id);
     if (!tab?.fileRef || !id) return;
+    if (this.tails.has(id)) { await this.loadTailBase(id); return; }
     if (tab.dirty && (await this.confirm("Reload", `Discard unsaved changes to ${tab.title} and reload from disk?`)) !== "ok") return;
     const bytes = await this.platform.fs.readBytes(tab.fileRef);
     const info = decodeFile(bytes, tab.encoding === "windows-1252" ? undefined : undefined);
@@ -629,6 +666,7 @@ export class EditorController {
   private async onExternalChange(id: string): Promise<void> {
     const tab = this.getTab(id);
     if (!tab || tab.externalChange) return;
+    if (this.tails.has(id)) { void this.pollTail(id); return; }
     if (Date.now() - (this.lastWrite.get(id) ?? 0) < 2000) return; // our own save
     updateTab(this.store, id, { externalChange: true });
     const r = await this.confirm("File changed on disk", `${tab.fileRef?.path ?? tab.title} was modified by another program.${tab.dirty ? "\n\nReloading discards your unsaved changes." : ""}`, [
@@ -643,6 +681,216 @@ export class EditorController {
         await this.reload(id).catch((e) => this.toast(errorMessage(e), "error"));
       }
     } else updateTab(this.store, id, { externalChange: false });
+  }
+
+  // ---------------------------------------------------------------- tail mode
+  /** Tail mode needs a file on disk and a provider that can read from an offset. */
+  canTail(id: string | null = this.state.activeId): boolean {
+    const tab = this.getTab(id);
+    return !!tab?.fileRef && (tab.kind === "text" || tab.kind === "large") && !tab.needsPermission && !tab.isSettings && !!this.platform.fs.readFrom;
+  }
+
+  isTailing(id: string | null = this.state.activeId): boolean {
+    return !!id && this.tails.has(id);
+  }
+
+  async toggleTail(id: string | null = this.state.activeId): Promise<void> {
+    if (!id) return;
+    if (this.tails.has(id)) this.stopTail(id);
+    else await this.startTail(id);
+  }
+
+  /**
+   * Follows a file like `Get-Content -Wait`: the tab turns read-only, data appended on disk is added to the end, and
+   * the view keeps scrolling while it is at the bottom. A file that shrinks (truncated or rotated) is reloaded.
+   */
+  async startTail(id: string): Promise<void> {
+    const tab = this.getTab(id);
+    if (!tab || this.tails.has(id)) return;
+    if (!this.canTail(id)) {
+      this.toast(this.platform.fs.readFrom ? "Tail mode needs a file opened from disk." : "Tail mode is not available here.");
+      return;
+    }
+    if (tab.dirty) {
+      const r = await this.confirm("Tail mode", `Discard unsaved changes to ${tab.title} and follow the file on disk?`);
+      if (r !== "ok") return;
+      this.metaDirty.delete(id);
+    }
+    const st: TailState = {
+      offset: 0, decode: createStreamDecoder(tab.encoding), eol: new LineBreakNormalizer(),
+      timer: this.tailTimer(id), busy: false, again: false, wasReadOnly: !!tab.readOnly,
+    };
+    this.tails.set(id, st);
+    updateTab(this.store, id, { tail: true, readOnly: true, externalChange: false });
+    try {
+      await this.loadTailBase(id);
+    } catch (e) {
+      this.stopTail(id, true);
+      throw e;
+    }
+    this.followEnd(id, true);
+    this.sessionDirty = true;
+  }
+
+  stopTail(id: string, quiet = false): void {
+    const st = this.tails.get(id);
+    if (!st) return;
+    clearInterval(st.timer);
+    this.tails.delete(id);
+    const tab = this.getTab(id);
+    if (tab) updateTab(this.store, id, { tail: undefined, readOnly: tab.kind === "large" ? true : st.wasReadOnly || undefined });
+    if (!quiet) this.sessionDirty = true;
+  }
+
+  private tailTimer(id: string): ReturnType<typeof setInterval> {
+    // Polling as well as watching: Windows directory notifications can lag for files another process holds open.
+    return setInterval(() => { void this.pollTail(id); }, Math.max(200, this.settings.tail.intervalMs));
+  }
+
+  /** (Re)reads the whole file and replaces the buffer; the next poll reads from its end. */
+  private async loadTailBase(id: string): Promise<void> {
+    const st = this.tails.get(id);
+    const tab = this.getTab(id);
+    if (!st || !tab?.fileRef) return;
+    const bytes = await this.platform.fs.readBytes(tab.fileRef);
+    if (this.tails.get(id) !== st) return;
+    const info = decodeFile(bytes, tab.encoding);
+    st.offset = bytes.length;
+    st.decode = createStreamDecoder(tab.encoding);
+    st.eol.reset();
+    if (tab.kind === "large") {
+      this.largeTexts.set(id, info.text);
+    } else {
+      const model = this.models.get(id);
+      if (!model) return;
+      this.tailWriting = true;
+      try { model.setValue(info.text); } finally { this.tailWriting = false; }
+      this.markSaved(id);
+    }
+    updateTab(this.store, id, { sizeBytes: bytes.length, externalChange: false });
+  }
+
+  private async pollTail(id: string): Promise<void> {
+    const st = this.tails.get(id);
+    if (!st) return;
+    if (st.busy) { st.again = true; return; }
+    st.busy = true;
+    try {
+      do {
+        st.again = false;
+        const ref = this.getTab(id)?.fileRef;
+        if (!ref || !this.platform.fs.readFrom) return;
+        let r: { bytes: Uint8Array; size: number };
+        try {
+          r = await this.platform.fs.readFrom(ref, st.offset);
+        } catch (e) {
+          if (e instanceof FileNotFoundError) return; // rotated away; picked up again when it reappears
+          throw e;
+        }
+        if (this.tails.get(id) !== st) return;
+        if (r.size < st.offset) { await this.loadTailBase(id); this.followEnd(id, false); continue; }
+        if (!r.bytes.length) continue;
+        st.offset += r.bytes.length;
+        this.appendTail(id, st.decode(r.bytes));
+        if (st.offset < r.size) st.again = true; // the provider capped this read
+      } while (st.again);
+    } catch (e) {
+      this.stopTail(id);
+      this.toast(`Tail mode stopped: ${errorMessage(e)}`, "error");
+    } finally {
+      st.busy = false;
+    }
+  }
+
+  private appendTail(id: string, decoded: string): void {
+    const tab = this.getTab(id);
+    if (!tab || !decoded) return;
+    if (tab.kind === "large") {
+      // Large-file view keeps the file's own line breaks and strips "\r" when it draws a line.
+      this.largeTexts.set(id, (this.largeTexts.get(id) ?? "") + decoded);
+      updateTab(this.store, id, { sizeBytes: this.tails.get(id)?.offset });
+      return;
+    }
+    const model = this.models.get(id);
+    const st = this.tails.get(id);
+    if (!model || !st) return;
+    const text = st.eol.push(decoded);
+    if (!text) return;
+    const editor = this.editorShowing(id);
+    const lastLine = model.getLineCount();
+    const atEnd = !editor || editor.getVisibleRanges().some((r) => r.endLineNumber >= lastLine - 1);
+    const col = model.getLineMaxColumn(lastLine);
+    this.tailWriting = true;
+    try {
+      // applyEdits: appended file data must not become an undo step.
+      model.applyEdits([{ range: new this.monaco.Range(lastLine, col, lastLine, col), text }]);
+    } finally { this.tailWriting = false; }
+    updateTab(this.store, id, { sizeBytes: st.offset });
+    if (atEnd) this.followEnd(id, false);
+  }
+
+  private followEnd(id: string, moveCursor: boolean): void {
+    const editor = this.editorShowing(id);
+    const model = this.models.get(id);
+    if (!editor || !model) return;
+    const line = model.getLineCount();
+    if (moveCursor) editor.setPosition({ lineNumber: line, column: 1 });
+    editor.revealLine(line);
+  }
+
+  // ---------------------------------------------------------------- grid write-back
+  /**
+   * Applies line operations from the CSV grid to a text tab as one undoable edit. Lines are 0-based and refer to the
+   * buffer as LF-separated text. Returns the model's version afterwards, or null when the buffer cannot be edited.
+   */
+  applyLineOps(tabId: string, ops: LineOp[]): number | null {
+    const tab = this.getTab(tabId);
+    const model = this.models.get(tabId);
+    if (!tab || !model || tab.kind !== "text" || tab.readOnly || this.tails.has(tabId)) return null;
+    if (!ops.length) return model.getAlternativeVersionId();
+    const R = this.monaco.Range;
+    const count = model.getLineCount();
+    const maxCol = (l: number) => model.getLineMaxColumn(l);
+    const edits: Monaco.editor.IIdentifiedSingleEditOperation[] = [];
+    for (const op of ops) {
+      switch (op.kind) {
+        case "replace": {
+          if (op.endLine >= count) return null;
+          edits.push({ range: new R(op.startLine + 1, 1, op.endLine + 1, maxCol(op.endLine + 1)), text: op.text });
+          break;
+        }
+        case "delete": {
+          if (op.endLine >= count) return null;
+          if (op.endLine + 2 <= count) edits.push({ range: new R(op.startLine + 1, 1, op.endLine + 2, 1), text: "" });
+          else if (op.startLine >= 1) edits.push({ range: new R(op.startLine, maxCol(op.startLine), op.endLine + 1, maxCol(op.endLine + 1)), text: "" });
+          else edits.push({ range: new R(1, 1, op.endLine + 1, maxCol(op.endLine + 1)), text: "" });
+          break;
+        }
+        case "insertAfter": {
+          if (op.line >= count) return null;
+          const l = op.line + 1;
+          edits.push({ range: new R(l, maxCol(l), l, maxCol(l)), text: "\n" + op.text });
+          break;
+        }
+        case "insertAtStart": {
+          edits.push({ range: new R(1, 1, 1, 1), text: count === 1 && model.getLineLength(1) === 0 ? op.text : op.text + "\n" });
+          break;
+        }
+      }
+    }
+    model.pushStackElement();
+    model.pushEditOperations(null, edits, () => null);
+    model.pushStackElement();
+    return model.getAlternativeVersionId();
+  }
+
+  /** Undo/redo on a tab's model without needing a focused editor (used by the grid). */
+  undoTab(tabId: string, redo = false): number | null {
+    const model = this.models.get(tabId);
+    const tab = this.getTab(tabId);
+    if (!model || !tab || tab.readOnly) return null;
+    void (redo ? model.redo() : model.undo());
+    return model.getAlternativeVersionId();
   }
 
   // ---------------------------------------------------------------- encoding / EOL / language
@@ -989,15 +1237,18 @@ export class EditorController {
   // ---------------------------------------------------------------- run (desktop)
   private appendOutput(stream: "stdout" | "stderr" | "info", chunk: string): void {
     const parts = chunk.replace(/\r\n/g, "\n").split("\n");
+    // The last part is open (no line break yet) unless the chunk ended with one.
+    const endsClosed = parts[parts.length - 1] === "";
+    if (endsClosed) parts.pop();
+    const joinFirst = this.outputOpen === stream;
+    this.outputOpen = endsClosed ? null : stream;
     this.store.setState((s) => {
       const lines = s.run.lines.slice(-5000);
-      const last = lines[lines.length - 1];
-      // Join partial lines from the same stream.
-      if (last && last.stream === stream && !last.text.endsWith("\n") && parts.length) {
+      if (joinFirst && lines.length && parts.length) {
+        const last = lines[lines.length - 1];
         lines[lines.length - 1] = { stream, text: last.text + parts.shift()! };
       }
       for (const p of parts) lines.push({ stream, text: p });
-      if (lines.length && lines[lines.length - 1].text === "" && chunk.endsWith("\n")) lines.pop();
       return { run: { ...s.run, lines } };
     });
   }
@@ -1048,18 +1299,74 @@ export class EditorController {
         }
       }
     }
+    const title = selectionOnly ? `${tab.title} (selection)` : this.getTab(tab.id)!.title;
+    this.startRun({ file, text, cwd, args, shell: settings.shell, loadProfile: settings.loadProfile, executionPolicyBypass: settings.executionPolicyBypass }, title);
+  }
+
+  /** Starts a run and records it in the in-memory run history when it exits. */
+  private startRun(request: RunRequest, title: string): void {
+    const runner = this.platform.runner;
+    if (!runner) return;
     this.showPanel("output");
+    const id = newId("run");
     const started = Date.now();
-    this.store.setState({ run: { running: true, lines: [], startedAt: started, exitCode: undefined } });
-    const handle = runner.run({ file, text, cwd, args, shell: settings.shell, loadProfile: settings.loadProfile, executionPolicyBypass: settings.executionPolicyBypass });
+    this.outputOpen = null;
+    this.store.setState((s) => ({
+      run: { ...s.run, running: true, title, lines: [], startedAt: started, commandLine: undefined, exitCode: undefined, durationMs: undefined, viewing: undefined },
+    }));
+    this.runStopRequested = false;
+    const handle = runner.run(request);
     this.runHandle = handle;
-    handle.commandLine.then((cl) => this.store.setState((s) => ({ run: { ...s.run, commandLine: cl } })));
+    handle.commandLine.then((cl) => this.store.setState((s) => ({ run: { ...s.run, commandLine: cl } })), () => undefined);
     handle.onStdout((c) => this.appendOutput("stdout", c));
     handle.onStderr((c) => this.appendOutput("stderr", c));
     handle.onExit((code) => {
-      this.runHandle = undefined;
-      this.store.setState((s) => ({ run: { ...s.run, running: false, exitCode: code, durationMs: Date.now() - started } }));
+      if (this.runHandle === handle) this.runHandle = undefined;
+      const durationMs = Date.now() - started;
+      const stopped = this.runStopRequested;
+      const limit = Math.max(0, Math.floor(this.settings.run.historyLimit));
+      this.store.setState((s) => {
+        const record: RunRecord = { id, title, request, commandLine: s.run.commandLine, startedAt: started, durationMs, exitCode: code, stopped: stopped || undefined, lines: s.run.lines };
+        return { run: { ...s.run, running: false, exitCode: code, durationMs, history: [record, ...s.run.history].slice(0, limit) } };
+      });
     });
+  }
+
+  /** Runs a history entry again with the same script, arguments and options (newest entry when no id is given). */
+  async rerun(id?: string): Promise<void> {
+    if (!this.platform.runner) { this.toast("Running scripts is available in the desktop app only."); return; }
+    if (this.state.run.running) { this.toast("A script is already running. Stop it first (Shift+F5)."); return; }
+    const history = this.state.run.history;
+    const record = id ? history.find((r) => r.id === id) : history[0];
+    if (!record) { this.toast("No runs in this session yet."); return; }
+    const file = record.request.file;
+    if (file) {
+      // Same rule as Run: the file on disk is what runs, so unsaved edits are saved first.
+      const tab = this.state.tabs.find((t) => t.kind === "text" && t.fileRef?.path?.toLowerCase() === file.toLowerCase());
+      if (tab?.dirty && !(await this.save(tab.id))) return;
+    }
+    this.startRun(record.request, record.title);
+  }
+
+  /** Shows a past run in the Output panel (undefined = the current or last run). */
+  viewRun(id?: string): void {
+    this.store.setState((s) => ({ run: { ...s.run, viewing: id && s.run.history.some((r) => r.id === id) ? id : undefined } }));
+    this.showPanel("output");
+  }
+
+  clearRunHistory(): void {
+    this.store.setState((s) => ({ run: { ...s.run, history: [], viewing: undefined } }));
+  }
+
+  async pickRunHistory(): Promise<void> {
+    const history = this.state.run.history;
+    if (!history.length) { this.toast(this.platform.runner ? "No runs in this session yet." : "Running scripts is available in the desktop app only."); return; }
+    const picked = await this.quickPick("Run history (this session only): pick a run to view", history.map((r) => ({
+      id: r.id,
+      label: `${r.title} · ${r.stopped ? "stopped" : `exit ${r.exitCode ?? "?"}`}`,
+      detail: `${new Date(r.startedAt).toLocaleTimeString()} · ${formatDuration(r.durationMs)} · ${r.lines.length} lines${r.request.args?.length ? ` · ${r.request.args.join(" ")}` : ""}`,
+    })));
+    if (picked) this.viewRun(picked);
   }
 
   private async confirmRunNonPs(tab: Tab): Promise<boolean> {
@@ -1070,6 +1377,7 @@ export class EditorController {
 
   async stopScript(): Promise<void> {
     if (!this.runHandle) return;
+    this.runStopRequested = true;
     await this.runHandle.kill();
     this.appendOutput("info", "[stopped by user]\n");
   }
@@ -1144,6 +1452,11 @@ const EXT_FOR_LANG: Record<string, string> = {
   sql: "sql", powershell: "ps1", json: "json", jsonl: "jsonl", csv: "csv", tsv: "tsv", markdown: "md", env: "env", yaml: "yml",
   xml: "xml", javascript: "js", typescript: "ts", csharp: "cs", html: "html", css: "css", python: "py", log: "log", x12: "edi",
 };
+
+function formatDuration(ms: number | undefined): string {
+  if (ms === undefined) return "?";
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
 
 function suggestName(tab: Tab): string {
   const ext = EXT_FOR_LANG[tab.language] ?? "txt";

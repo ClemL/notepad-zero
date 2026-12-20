@@ -1,4 +1,4 @@
-import type { Cell, CellInfo, ColumnStats, LoadRequest, LoadResult, Request } from "./protocol";
+import type { Cell, CellInfo, ColumnStats, EditResult, LoadRequest, LoadResult, Request } from "./protocol";
 import DataWorker from "./dataWorker?worker";
 
 /** Promise wrapper around one grid data worker. One worker per open grid view. */
@@ -35,6 +35,10 @@ export class GridClient {
     return this.call({ op: "export", format, range, includeHeader });
   }
   cellInfo(row: number, column: number): Promise<CellInfo> { return this.call({ op: "cellInfo", row, column }); }
+  /** CSV write-back: `row` values are view indices. */
+  editCells(cells: { row: number; column: number; value: string }[]): Promise<EditResult> { return this.call({ op: "editCells", cells }); }
+  addRow(): Promise<EditResult> { return this.call({ op: "addRow" }); }
+  deleteRows(rows: number[]): Promise<EditResult> { return this.call({ op: "deleteRows", rows }); }
 
   dispose(): void {
     this.worker.terminate();

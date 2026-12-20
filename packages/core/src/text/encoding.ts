@@ -217,3 +217,9 @@ function detectBomOrUtf16(b: Uint8Array): EncodingName | null {
 export function encodeFile(text: string, encoding: EncodingName, eol: Eol): Uint8Array {
   return encode(normalizeEol(text, eol), encoding);
 }
+
+/** Incremental decoder for appended data (tail mode): partial multi-byte sequences carry over between chunks. */
+export function createStreamDecoder(enc: EncodingName): (bytes: Uint8Array) => string {
+  const d = new TextDecoder(enc === "utf-8-bom" ? "utf-8" : enc, { fatal: false });
+  return (bytes) => d.decode(bytes, { stream: true });
+}

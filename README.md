@@ -89,7 +89,7 @@ Legend: ✅ implemented · ◐ partial · ❌ not implemented. W = web, D = desk
 | Session restore incl. unsaved buffers | ✅ W D | Every N s (setting `sessionSaveIntervalSec`, default 5), on blur, `visibilitychange`, `pagehide`; desktop also on window close. Web: IndexedDB (+ persisted FSA handles). Desktop: `%APPDATA%\Scratchpad\session\session.json` |
 | Untitled "new 1", "new 2"; recent files | ✅ W D | Web recent files re-request permission after reload |
 | External change detection + reload prompt | ✅ D | Rust `notify`, parent-folder watch so atomic saves by other editors are seen |
-| Tail mode (P2) | ❌ | |
+| Tail mode (P2) | ✅ W* D | View > Tail Mode or the status-bar **Tail** button. Tab goes read-only; data appended on disk is added at the end (not an undo step) and the view follows while scrolled to the bottom. Polls every `tail.intervalMs` (default 1000) plus file-change events, because Windows directory notifications can lag for a file another process keeps open. A file that shrinks (truncated/rotated) is reloaded; CRLF split across reads is joined; multi-byte characters split across reads are kept. Save is refused while following. Survives session restore. Desktop: `fs_read_from` reads only the new bytes (≤ 16 MiB per call, share mode read/write/delete). *Web: files opened with File > Open (Chromium FSA), not dropped files |
 | Folder tree | ✅ W* D | *Chromium only (`showDirectoryPicker`) |
 | Encoding / EOL detect + convert, status bar toggles | ✅ W D | "Convert to" vs "Reopen with" are separate actions |
 | Split view (shared model) | ✅ W D | |
@@ -135,7 +135,7 @@ unavailable the desktop falls back to the browser linters and retries the helper
 | `param()` prompt | ✅ | AST via the pwsh worker; switches become checkboxes |
 | Profile toggle, explicit `-ExecutionPolicy Bypass` toggle | ✅ | Both off by default |
 | Mark-of-the-Web warning | ✅ | `Zone.Identifier` ZoneId 3/4 |
-| Run history (P2) | ❌ | |
+| Run history (P2) | ✅ | Last `run.historyLimit` runs (default 20) with output, exit code, duration and arguments; **in memory only, never written to disk**. Output panel *History* list, **Re-run** (same script/selection/arguments; saves the file first if it has unsaved edits), Run > Re-run Last (Ctrl+F5), Run > Run History… |
 
 ### 4.5 Viewers
 
@@ -146,7 +146,7 @@ unavailable the desktop falls back to the browser linters and retries the helper
 | CSV/TSV → grid | ✅ | Worker parse, delimiter sniffing, header toggle, sort/filter/resize, row count, column stats |
 | Grid export | ✅ | Copy selection as TSV; export filtered view as CSV |
 | Large data | ✅ | Preview cap `grid.previewRowCap` (200,000) with "Load all" |
-| Grid editing → write back (P2) | ❌ | |
+| Grid editing → write back (P2) | ✅ CSV/TSV | Double-click, F2, Enter or typing edits a cell; Enter/Tab commit and move, Esc cancels; Delete clears the selection; paste of an Excel/TSV block; **+ Row**, **Delete row(s)**, Undo/Redo. Each grid action is one undoable edit on the text. Only changed records are rewritten: other fields keep their raw text, quotes are added when a value needs them (or the file quotes every field), line endings follow the file on save. Off for read-only tabs, tail mode, files with unbalanced quotes, and **+ Row** while a row cap is in effect. JSON grid stays read-only |
 
 ### 4.6 Environment variables (desktop)
 
@@ -212,9 +212,9 @@ Ctrl+Shift+P, Ctrl+Tab/Ctrl+Shift+Tab, Alt+drag). Help > Keyboard Shortcuts list
 
 | Check | Result |
 |---|---|
-| Vitest (core + lint-web) | 44 passed |
+| Vitest (core + lint-web) | 57 passed |
 | `tsc --noEmit` (core, lint-web, web, desktop) | clean |
-| Playwright web E2E (Chromium) | 11 passed: session restore, FSA UTF-16LE/CRLF round trip + handle restore, save-as conversion, replace in tabs + undo, lint, Markdown, JSON grid, CSV grid, 50 MB CSV (longest main-thread task 154 ms), palette, compare |
+| Playwright web E2E (Chromium) | 16 passed: CSV grid write-back (quoting, multi-line record, add/delete, undo, paste, CRLF on save; sort kept after edit; unbalanced quotes turn editing off), tail mode (append, split CRLF, truncation, save refused, resume after reload), run history (fake runner: view past run, re-run, limit, not in session snapshot), session restore, FSA UTF-16LE/CRLF round trip + handle restore, save-as conversion, replace in tabs + undo, lint, Markdown, JSON grid, CSV grid, 50 MB CSV (longest main-thread task 154 ms), palette, compare |
 | `cargo test` (native + app crate, Linux) | passing; replace preview over 5,000 files 0.14 s, preview + apply 0.47 s (release build, tmpfs) |
 | `cargo check --target x86_64-pc-windows-msvc` | clean (Windows-only code type-checks; registry/job-object/elevation tests not run) |
 | MSTest (sidecar) | 21 passed |

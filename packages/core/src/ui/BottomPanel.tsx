@@ -147,7 +147,11 @@ function OutputView() {
   const run = useApp((s) => s.run);
   const runSettings = useApp((s) => s.settings.run);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [run.lines.length]);
+  const past = run.viewing ? run.history.find((r) => r.id === run.viewing) : undefined;
+  const shown = past
+    ? { lines: past.lines, commandLine: past.commandLine, exitCode: past.exitCode, durationMs: past.durationMs, running: false, stopped: past.stopped }
+    : { lines: run.lines, commandLine: run.commandLine, exitCode: run.exitCode, durationMs: run.durationMs, running: run.running, stopped: run.history[0]?.startedAt === run.startedAt ? run.history[0]?.stopped : undefined };
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [shown.lines.length, run.viewing]);
   const openLink = async (path: string, line: number, col: number) => {
     const ref = { id: path, name: path.split(/[\\/]/).pop() ?? path, path };
     await c.openRef(ref, { reveal: { line, column: col } });
@@ -167,11 +171,27 @@ function OutputView() {
         <label className="sp-check"><input type="checkbox" checked={runSettings.loadProfile} onChange={(e) => c.updateSettings({ run: { ...runSettings, loadProfile: e.target.checked } })} /> Load profile</label>
         <label className="sp-check" title="Adds -ExecutionPolicy Bypass for this process only. Off by default."><input type="checkbox" checked={runSettings.executionPolicyBypass} onChange={(e) => c.updateSettings({ run: { ...runSettings, executionPolicyBypass: e.target.checked } })} /> ExecutionPolicy Bypass</label>
         <label className="sp-check"><input type="checkbox" checked={runSettings.promptForParameters} onChange={(e) => c.updateSettings({ run: { ...runSettings, promptForParameters: e.target.checked } })} /> Prompt for parameters</label>
-        <button className="sp-btn small" onClick={() => c.store.setState((s) => ({ run: { ...s.run, lines: [] } }))}>Clear</button>
+        <button className="sp-btn small" disabled={!!past} onClick={() => c.store.setState((s) => ({ run: { ...s.run, lines: [] } }))}>Clear</button>
+      </div>
+      <div className="sp-toolbar sp-run-history" data-testid="run-history">
+        <label className="sp-field">History
+          <select className="sp-select" aria-label="Run history" value={run.viewing ?? ""} onChange={(e) => c.viewRun(e.target.value || undefined)}>
+            <option value="">{run.running ? "Current run" : "Latest output"}</option>
+            {run.history.map((r) => (
+              <option key={r.id} value={r.id}>
+                {new Date(r.startedAt).toLocaleTimeString()} · {r.title} · {r.stopped ? "stopped" : `exit ${r.exitCode ?? "?"}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="sp-btn small" disabled={run.running || !run.history.length} onClick={() => void c.rerun(run.viewing)} title="Runs the same script, selection or arguments again">↻ Re-run</button>
+        <button className="sp-btn small" disabled={!run.history.length} onClick={() => c.clearRunHistory()}>Clear history</button>
+        <span className="muted">Last {runSettings.historyLimit} runs, kept in memory for this session only; never written to disk.</span>
       </div>
       <div className="sp-output-body mono">
-        {run.commandLine && <div className="cmd">&gt; {run.commandLine}</div>}
-        {run.lines.map((l, i) => {
+        {past && <div className="info">[history: {past.title} · started {new Date(past.startedAt).toLocaleString()}]</div>}
+        {shown.commandLine && <div className="cmd">&gt; {shown.commandLine}</div>}
+        {shown.lines.map((l, i) => {
           const m = LINK_RE.exec(l.text);
           return (
             <div key={i} className={l.stream}>
@@ -185,8 +205,8 @@ function OutputView() {
             </div>
           );
         })}
-        {run.exitCode !== undefined && !run.running && (
-          <div className={run.exitCode === 0 ? "info" : "stderr"}>[exit code {run.exitCode ?? "?"} · {((run.durationMs ?? 0) / 1000).toFixed(2)} s]</div>
+        {shown.exitCode !== undefined && !shown.running && (
+          <div className={shown.exitCode === 0 ? "info" : "stderr"}>[{shown.stopped ? "stopped · " : ""}exit code {shown.exitCode ?? "?"} · {((shown.durationMs ?? 0) / 1000).toFixed(2)} s]</div>
         )}
         <div ref={end} />
       </div>
