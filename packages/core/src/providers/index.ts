@@ -48,6 +48,10 @@ export interface FileSystemProvider {
   resolve?(id: string): Promise<FileRef | null>;
   /** Files handed to the app by the OS ("Open with", PWA file_handlers, single-instance args). */
   onExternalOpen?(cb: (refs: FileRef[]) => void): () => void;
+  /** Files dropped on the window. */
+  fromDataTransfer?(dt: DataTransfer): Promise<FileRef[]>;
+  /** Finds a direct child by name (used to read scratchpad.lint.json from a workspace root). */
+  child?(dir: FileRef, name: string): Promise<FileRef | null>;
 }
 
 export interface SearchQuery {
@@ -249,4 +253,20 @@ export interface Platform {
   setTitle?(title: string): void;
   /** Resolve a relative resource (e.g. Markdown image) against a file. */
   resolveResource?(base: FileRef, relative: string): Promise<string | null>;
+}
+
+/** Thrown by hosts when a persisted file needs a user gesture to re-grant access (web FSA). */
+export class PermissionRequiredError extends Error {
+  constructor(public readonly ref: FileRef) {
+    super(`Access to ${ref.name} must be granted again.`);
+    this.name = "PermissionRequiredError";
+  }
+}
+
+/** Thrown when a file no longer exists. */
+export class FileNotFoundError extends Error {
+  constructor(public readonly ref: FileRef) {
+    super(`${ref.path ?? ref.name} no longer exists.`);
+    this.name = "FileNotFoundError";
+  }
 }

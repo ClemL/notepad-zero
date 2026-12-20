@@ -1,0 +1,69 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useController } from "./hooks";
+import type { Tab } from "../session/store";
+
+const LINE_H = 19;
+
+/** Read-only, virtualized view for files above the large-file threshold (spec §1.4). */
+export function LargeFileView({ tab }: { tab: Tab }) {
+  const c = useController();
+  const text = c.largeTexts.get(tab.id) ?? "";
+  const starts = useMemo(() => {
+    const out: number[] = [0];
+    let i = -1;
+    while ((i = text.indexOf("\n", i + 1)) !== -1) out.push(i + 1);
+    return Uint32Array.from(out);
+  }, [text]);
+  const scroll = useRef<HTMLDivElement>(null);
+  const virt = useVirtualizer({ count: starts.length, getScrollElement: () => scroll.current, estimateSize: () => LINE_H, overscan: 40 });
+  const [goto, setGoto] = useState("");
+  const [find, setFind] = useState("");
+  const [hit, setHit] = useState<{ line: number; col: number } | null>(null);
+  const lastOffset = useRef(0);
+  useEffect(() => { lastOffset.current = 0; setHit(null); }, [find]);
+
+  const lineAt = (offset: number) => {
+    let lo = 0, hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid - 1; }
+    return lo;
+  };
+  const findNext = () => {
+    if (!find) return;
+    let idx = text.toLowerCase().indexOf(find.toLowerCase(), lastOffset.current);
+    if (idx < 0 && lastOffset.current > 0) { c.toast("Wrapped to the top."); idx = text.toLowerCase().indexOf(find.toLowerCase(), 0); }
+    if (idx < 0) { c.toast("Not found."); return; }
+    lastOffset.current = idx + 1;
+    const line = lineAt(idx);
+    setHit({ line, col: idx - starts[line] });
+    virt.scrollToIndex(line, { align: "center" });
+  };
+  const lineText = (i: number) => text.slice(starts[i], i + 1 < starts.length ? starts[i + 1] - 1 : text.length).replace(/\r$/, "");
+  const gutter = String(starts.length).length * 8 + 16;
+
+  return (
+    <div className="sp-large">
+      <div className="sp-toolbar">
+        <span className="muted">Large-file mode (read-only) · {starts.length.toLocaleString()} lines</span>
+        <input className="sp-input small" placeholder="Go to line" value={goto} onChange={(e) => setGoto(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const n = Math.max(1, Math.min(starts.length, parseInt(goto, 10) || 1)); virt.scrollToIndex(n - 1, { align: "center" }); setHit({ line: n - 1, col: -1 }); } }} />
+        <input className="sp-input small" placeholder="Find (Enter = next)" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") findNext(); }} />
+      </div>
+      <div className="sp-large-scroll" ref={scroll}>
+        <div style={{ height: virt.getTotalSize(), position: "relative", minWidth: "100%" }}>
+          {virt.getVirtualItems().map((vi) => {
+            const t = lineText(vi.index);
+            const isHit = hit?.line === vi.index;
+            return (
+              <div key={vi.key} className={`sp-large-line${isHit ? " hit" : ""}`} style={{ transform: `translateY(${vi.start}px)`, height: LINE_H }}>
+                <span className="ln" style={{ width: gutter }}>{vi.index + 1}</span>
+                <span className="tx">
+                  {isHit && hit.col >= 0 ? (<>{t.slice(0, hit.col)}<mark>{t.slice(hit.col, hit.col + find.length)}</mark>{t.slice(hit.col + find.length, 4000)}</>) : t.slice(0, 4000)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
