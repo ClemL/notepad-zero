@@ -1,0 +1,26 @@
+{
+  "name": "scratchpad",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Scratchpad: a Notepad++-style editor for the web (PWA) and Windows desktop (Tauri 2).",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @scratchpad/web dev",
+    "build": "pnpm --filter @scratchpad/web build",
+    "build:desktop-ui": "pnpm --filter @scratchpad/desktop build",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "pnpm --filter @scratchpad/web e2e",
+    "tauri": "pnpm --filter @scratchpad/desktop tauri"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

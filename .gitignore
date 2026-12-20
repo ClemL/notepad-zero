@@ -1,0 +1,20 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.log
+.vercel/
+playwright-report/
+test-results/
+# Rust
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/*
+!apps/desktop/src-tauri/binaries/README.md
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+# fixtures generated at test time
+fixtures/generated/
