@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Scratchpad.Sidecar.Tests/Scratchpad.Sidecar.Tests.csproj" />
+  <Project Path="Scratchpad.Sidecar/Scratchpad.Sidecar.csproj" />
+</Solution>
