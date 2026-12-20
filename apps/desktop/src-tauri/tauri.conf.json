@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Scratchpad",
+  "version": "0.1.0",
+  "identifier": "org.scratchpad.editor",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Scratchpad",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 640,
+        "minHeight": 400,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self' ipc: http://ipc.localhost",
+        "script-src": "'self' 'wasm-unsafe-eval'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' asset: http://asset.localhost data: blob:",
+        "font-src": "'self' data:",
+        "worker-src": "'self' blob:",
+        "connect-src": "ipc: http://ipc.localhost",
+        "frame-ancestors": "'none'"
+      },
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": { "resources/ps-worker.ps1": "ps-worker.ps1" },
+    "category": "DeveloperTool",
+    "shortDescription": "Notepad++-style editor with T-SQL/PowerShell linting, data viewers and an environment-variable editor",
+    "fileAssociations": [
+      { "ext": ["sql"], "name": "SQL script", "role": "Editor" },
+      { "ext": ["ps1", "psm1", "psd1"], "name": "PowerShell script", "role": "Editor" },
+      { "ext": ["json", "jsonl"], "name": "JSON file", "role": "Editor" },
+      { "ext": ["csv", "tsv"], "name": "Delimited text", "role": "Editor" },
+      { "ext": ["md"], "name": "Markdown file", "role": "Editor" },
+      { "ext": ["env"], "name": "Environment file", "role": "Editor" },
+      { "ext": ["txt", "log"], "name": "Text file", "role": "Editor" },
+      { "ext": ["yml", "yaml"], "name": "YAML file", "role": "Editor" }
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

@@ -15,7 +15,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @scratchpad/web e2e",
-    "tauri": "pnpm --filter @scratchpad/desktop tauri"
+    "tauri": "pnpm --filter @scratchpad/desktop tauri",
+    "build:sidecar": "dotnet publish sidecar/Scratchpad.Sidecar/Scratchpad.Sidecar.csproj -c Release -o sidecar/publish",
+    "test:sidecar": "dotnet test sidecar/Scratchpad.Sidecar.Tests",
+    "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --workspace"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
