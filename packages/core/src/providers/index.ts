@@ -34,6 +34,8 @@ export interface FileSystemProvider {
   readonly canWatch: boolean;
   /** True when files can be written back in place (FSA API or native). False: save = download. */
   readonly canWriteInPlace: boolean;
+  /** False when refs cannot be re-opened after a reload (no FSA): the session then stores every tab's content. */
+  readonly canRestoreRefs: boolean;
   open(opts?: { multiple?: boolean }): Promise<FileRef[]>;
   readBytes(ref: FileRef): Promise<Uint8Array>;
   writeBytes(ref: FileRef, bytes: Uint8Array): Promise<void>;

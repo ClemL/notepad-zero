@@ -220,7 +220,7 @@ export class EditorController {
         viewMode: t.viewMode,
         kind: t.kind,
         diff: t.diff,
-        content: model && (t.dirty || !t.fileRef) ? model.getValue(this.monaco.editor.EndOfLinePreference.LF) : undefined,
+        content: model && (t.dirty || !t.fileRef || !this.platform.fs.canRestoreRefs) ? model.getValue(this.monaco.editor.EndOfLinePreference.LF) : undefined,
         cursor: pos ? { line: pos.lineNumber, column: pos.column } : undefined,
         scrollTop: vs?.viewState?.scrollTop,
       });

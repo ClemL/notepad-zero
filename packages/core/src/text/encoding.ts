@@ -185,12 +185,32 @@ export function normalizeEol(text: string, eol: Eol): string {
   return eol === "LF" ? lfOnly : lfOnly.replace(/\n/g, "\r\n");
 }
 
-/** Decodes a file's bytes, detecting encoding (unless forced) and EOL. Text is returned with LF line breaks. */
+/** Decodes a file's bytes, detecting encoding (unless forced) and EOL. Line breaks are kept as-is. */
 export function decodeFile(bytes: Uint8Array, forced?: EncodingName): TextFileInfo {
-  const encoding = forced ?? detectEncoding(bytes);
-  const raw = decode(bytes, encoding);
+  let encoding = forced;
+  let raw: string | undefined;
+  if (!encoding) {
+    const bomOrUtf16 = detectBomOrUtf16(bytes);
+    if (bomOrUtf16) encoding = bomOrUtf16;
+    else {
+      // Native strict UTF-8 validation is much faster than a JS byte loop on large files.
+      try {
+        raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+        encoding = "utf-8";
+      } catch {
+        encoding = "windows-1252";
+      }
+    }
+  }
+  raw ??= decode(bytes, encoding);
   const eol = detectEol(raw);
   return { text: raw, encoding, eol, bom: hasBom(encoding), size: bytes.length };
+}
+
+function detectBomOrUtf16(b: Uint8Array): EncodingName | null {
+  const enc = detectEncoding(b.length > 8192 ? b.subarray(0, 8192) : b);
+  // detectEncoding on a prefix can only be trusted for BOM/UTF-16; UTF-8 vs 1252 needs the whole file.
+  return enc === "utf-8" || enc === "windows-1252" ? null : enc;
 }
 
 /** Encodes editor text for disk, applying the tab's EOL and encoding. */

@@ -28,7 +28,7 @@ export function QuickPick() {
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { setQuery(""); setSel(0); setTimeout(() => input.current?.focus(), 0); }, [req]);
+  useEffect(() => { setQuery(""); setSel(0); input.current?.focus(); }, [req]);
   const items = useMemo(() => {
     if (!req) return [];
     if (!query) return req.items;
@@ -46,6 +46,7 @@ export function QuickPick() {
       <div className="sp-quickpick" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={req.placeholder}>
         <input
           ref={input}
+          autoFocus
           className="sp-input"
           placeholder={req.placeholder}
           value={query}
