@@ -1,4 +1,5 @@
 import type { EncodingName, Eol, Shell } from "../providers";
+import { normalizeDisplay, type DensityId, type TextSizeId, type ThemeId } from "./display";
 
 export type RuleLevel = "off" | "error" | "warning" | "info" | "hint";
 
@@ -9,7 +10,12 @@ export interface Keybinding {
 }
 
 export interface Settings {
-  theme: "dark" | "light";
+  /** Display settings (the gear): "system" (the default), "light", "dark", "oled" or "contrast". */
+  theme: ThemeId;
+  /** "compact", "normal" or "cozy": the interface's padding. */
+  density: DensityId;
+  /** "75" to "130": the interface's text and the editor's font, as a percentage of fontSize. */
+  textSize: TextSizeId;
   fontFamily: string;
   fontSize: number;
   wordWrap: boolean;
@@ -35,8 +41,11 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: "dark",
-  fontFamily: "Cascadia Code, Cascadia Mono, Consolas, 'Courier New', monospace",
+  theme: "system",
+  density: "normal",
+  textSize: "100",
+  // palette.css's --font-mono, spelled out: Monaco takes a font list, not a CSS variable.
+  fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, "Liberation Mono", monospace',
   fontSize: 14,
   wordWrap: false,
   minimap: true,
@@ -78,6 +87,8 @@ export function mergeSettings(user: unknown, base: Settings = DEFAULT_SETTINGS):
     return typeof u === typeof b ? u : b;
   };
   const merged = merge(base, user) as Settings;
+  // A display value this version does not know (a typo, or one from a newer version) falls back to its default.
+  Object.assign(merged, normalizeDisplay(merged));
   if (isObj(user) && isObj(user.lint) && isObj((user.lint as Record<string, unknown>).rules)) {
     merged.lint = { ...merged.lint, rules: { ...(user.lint as { rules: Record<string, RuleLevel> }).rules } };
   }

@@ -1,4 +1,5 @@
 import type { Command } from "./registry";
+import { DENSITIES, TEXT_SIZES, THEMES } from "../settings/display";
 import type { EditorController } from "../editor/controller";
 import { LINE_OPS, type LineOp } from "../text/lineOps";
 import { CASE_OPS, type CaseOp } from "../text/caseOps";
@@ -127,7 +128,11 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "view.whitespace", title: "Toggle Show Whitespace", category: "View", menu: { id: "view", group: 2, order: 2 }, run: () => c.updateSettings({ renderWhitespace: !c.settings.renderWhitespace }) },
     { id: "view.eol", title: "Toggle Show End of Line", category: "View", menu: { id: "view", group: 2, order: 3 }, run: () => c.updateSettings({ showEol: !c.settings.showEol }) },
     { id: "view.minimap", title: "Toggle Minimap", category: "View", menu: { id: "view", group: 2, order: 4 }, run: () => c.updateSettings({ minimap: !c.settings.minimap }) },
-    { id: "view.theme", title: "Toggle Dark/Light Theme", category: "View", menu: { id: "view", group: 2, order: 5 }, run: () => c.updateSettings({ theme: c.settings.theme === "dark" ? "light" : "dark" }) },
+    { id: "view.display", title: "Display Settings…", category: "View", menu: { id: "view", group: 2, order: 5 }, run: () => c.store.setState({ displayOpen: true }) },
+    { id: "view.theme", title: "Toggle Dark/Light Theme", category: "View", menu: { id: "view", group: 2, order: 6 }, run: () => c.updateSettings({ theme: c.state.shownTheme === "dark" || c.state.shownTheme === "oled" ? "light" : "dark" }) },
+    ...THEMES.map((t) => ({ id: `view.theme.${t.id}`, title: `Theme: ${t.label}`, category: "View", run: () => c.updateSettings({ theme: t.id }) })),
+    ...TEXT_SIZES.map((z) => ({ id: `view.textSize.${z}`, title: `Text Size: ${z}%`, category: "View", run: () => c.updateSettings({ textSize: z }) })),
+    ...DENSITIES.map((d) => ({ id: `view.density.${d.id}`, title: `Density: ${d.label}`, category: "View", run: () => c.updateSettings({ density: d.id }) })),
     { id: "view.zoomIn", title: "Zoom In", category: "View", keys: ["ctrl+="], global: true, menu: { id: "view", group: 3, order: 1 }, run: () => c.updateSettings({ fontSize: Math.min(48, c.settings.fontSize + 1) }) },
     { id: "view.zoomOut", title: "Zoom Out", category: "View", keys: ["ctrl+-"], global: true, menu: { id: "view", group: 3, order: 2 }, run: () => c.updateSettings({ fontSize: Math.max(8, c.settings.fontSize - 1) }) },
     { id: "view.zoomReset", title: "Reset Zoom", category: "View", keys: ["ctrl+0"], global: true, menu: { id: "view", group: 3, order: 3 }, run: () => c.updateSettings({ fontSize: 14 }) },

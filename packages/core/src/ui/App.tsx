@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DisplaySettingsDialog } from "./DisplaySettings";
 import { ControllerContext, useApp, useController } from "./hooks";
 import { MenuBar } from "./MenuBar";
 import { TabBar } from "./TabBar";
@@ -20,7 +21,7 @@ function useGlobalKeys(c: EditorController) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = c.state;
-      if (st.dialogs.length || st.quickPick || st.shortcutsOpen) return;
+      if (st.dialogs.length || st.quickPick || st.shortcutsOpen || st.displayOpen) return;
       const cmd = c.commands.match(e) as EditorCommand | undefined;
       if (!cmd) return;
       const inMonaco = isMonacoTarget(e.target);
@@ -40,7 +41,7 @@ function useGlobalKeys(c: EditorController) {
 function Shell() {
   const c = useController();
   const ready = useApp((s) => s.ready);
-  const theme = useApp((s) => s.settings.theme);
+  const theme = useApp((s) => s.shownTheme);
   const [dropping, setDropping] = useState(false);
   useGlobalKeys(c);
   if (!ready) return <div className="sp-loading">Loading Scratchpad…</div>;
@@ -63,6 +64,7 @@ function Shell() {
       <StatusBar />
       <QuickPick />
       <ShortcutsDialog />
+      <DisplaySettingsDialog />
       <Dialogs />
       <Toasts />
       {dropping && <div className="sp-dropzone">Drop files to open</div>}

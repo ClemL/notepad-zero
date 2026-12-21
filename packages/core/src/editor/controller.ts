@@ -16,6 +16,7 @@ import {
 import { createAppStore, updateTab, type AppState, type DialogButton, type DialogRequest, type PanelId, type QuickPickItem, type RunRecord, type Tab } from "../session/store";
 import { CommandRegistry } from "../commands/registry";
 import { mergeSettings, type Settings } from "../settings/settings";
+import { applyDisplay, isDark, onSchemeChange, type ShownTheme } from "../settings/display";
 import { createStreamDecoder, decodeFile, encodeFile, ENCODING_LABELS, ALL_ENCODINGS, UnencodableCharacterError } from "../text/encoding";
 import { LineBreakNormalizer } from "../text/tail";
 import type { LineOp } from "../grid/csvEdit";
@@ -188,6 +189,7 @@ export class EditorController {
 
   dispose(): void {
     for (const d of this.disposers) d();
+    this.stopFollowingScheme?.();
     if (this.sessionTimer) clearInterval(this.sessionTimer);
     for (const w of this.watchers.values()) w();
     for (const id of [...this.tails.keys()]) this.stopTail(id, true);
@@ -209,12 +211,57 @@ export class EditorController {
     const prev = this.state.settings;
     this.store.setState({ settings: next });
     this.commands.applyKeybindings(next.keybindings);
-    this.monaco.editor.setTheme(next.theme === "dark" ? "vs-dark" : "vs");
-    if (typeof document !== "undefined") document.documentElement.dataset.theme = next.theme;
+    this.applyTheme(next);
     if (prev.sessionSaveIntervalSec !== next.sessionSaveIntervalSec) this.restartSessionTimer();
     if (prev.tail.intervalMs !== next.tail.intervalMs) for (const [id, st] of this.tails) { clearInterval(st.timer); st.timer = this.tailTimer(id); }
     if (JSON.stringify(prev.lint) !== JSON.stringify(next.lint) || prev.jsonAllowComments !== next.jsonAllowComments) this.lint.relintAll();
     if (persist) void this.platform.settings.save(next);
+  }
+
+  private stopFollowingScheme: (() => void) | null = null;
+
+  /** Shows the theme, density and text size, and follows the device while the theme is System. */
+  private applyTheme(next: Settings): void {
+    const shown = applyDisplay({ theme: next.theme, density: next.density, textSize: next.textSize });
+    this.defineMonacoTheme(shown);
+    this.store.setState({ shownTheme: shown });
+    this.stopFollowingScheme?.();
+    this.stopFollowingScheme = next.theme === "system" ? onSchemeChange(() => this.applyTheme(this.settings)) : null;
+  }
+
+  /** Monaco cannot read CSS, so its theme takes the page's colours (palette.css, through styles.css) once set. */
+  private defineMonacoTheme(shown: ShownTheme): void {
+    if (typeof document === "undefined") return;
+    const css = getComputedStyle(document.documentElement);
+    const v = (name: string) => css.getPropertyValue(name).trim();
+    const base = shown === "contrast" ? "hc-light" : isDark(shown) ? "vs-dark" : "vs";
+    const colors: Record<string, string> = {};
+    // Monaco takes #rrggbb only: palette.css writes #fff and #000 short.
+    const set = (key: string, value: string) => {
+      const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
+      const hex = short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : value;
+      if (/^#[0-9a-f]{6}$/i.test(hex)) colors[key] = hex;
+    };
+    set("editor.background", v("--bg"));
+    set("editor.foreground", v("--fg"));
+    set("editorLineNumber.foreground", v("--muted"));
+    set("editorLineNumber.activeForeground", v("--fg"));
+    set("editor.selectionBackground", v("--sel"));
+    set("editor.lineHighlightBackground", v("--bg2"));
+    set("editorCursor.foreground", v("--accent2"));
+    set("editorGutter.background", v("--bg"));
+    set("minimap.background", v("--bg"));
+    set("editorWidget.background", v("--bg2"));
+    set("editorWidget.border", v("--border"));
+    set("focusBorder", v("--accent"));
+    const name = `scratchpad-${shown}`;
+    try {
+      this.monaco.editor.defineTheme(name, { base, inherit: true, rules: [], colors });
+      this.monaco.editor.setTheme(name);
+    } catch {
+      // A colour Monaco refuses must not stop the app from starting: its own theme is close enough.
+      this.monaco.editor.setTheme(base);
+    }
   }
 
   updateSettings(patch: Partial<Settings>): void {

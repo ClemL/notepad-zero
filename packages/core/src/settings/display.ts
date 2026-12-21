@@ -1,0 +1,100 @@
+// Display settings: the theme, density and text size every one of the owner's apps offers, with the same ids,
+// labels and order. They live in settings.json with the rest, which loads asynchronously (IndexedDB on the web,
+// a file on the desktop), so a copy is kept in localStorage and applied before the app first renders.
+
+export const THEMES = [
+  { id: "system", label: "System", tip: "Light or dark, following the device setting" },
+  { id: "light", label: "Light", tip: "Dark text on a light background" },
+  { id: "dark", label: "Dark", tip: "Light text on a dark background" },
+  { id: "oled", label: "OLED", tip: "True black for AMOLED screens, with dimmed text" },
+  { id: "contrast", label: "High contrast", tip: "Black on white, strong borders and focus rings" },
+] as const;
+export const DENSITIES = [
+  { id: "compact", label: "Compact" },
+  { id: "normal", label: "Normal" },
+  { id: "cozy", label: "Cozy" },
+] as const;
+export const TEXT_SIZES = ["75", "90", "100", "115", "130"] as const;
+
+export type ThemeId = (typeof THEMES)[number]["id"];
+export type ShownTheme = Exclude<ThemeId, "system">;
+export type DensityId = (typeof DENSITIES)[number]["id"];
+export type TextSizeId = (typeof TEXT_SIZES)[number];
+
+export const DEFAULT_THEME: ThemeId = "system";
+export const DEFAULT_DENSITY: DensityId = "normal";
+export const DEFAULT_TEXT_SIZE: TextSizeId = "100";
+
+export interface Display {
+  theme: ThemeId;
+  density: DensityId;
+  textSize: TextSizeId;
+}
+
+const KEY = "scratchpad:display";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+const pick = <T extends string>(value: unknown, ids: readonly T[], fallback: T): T =>
+  ids.includes(value as T) ? (value as T) : fallback;
+
+/** A display from anything stored: an unknown value falls back to its default. */
+export function normalizeDisplay(v: Partial<Record<keyof Display, unknown>> | null | undefined): Display {
+  return {
+    theme: pick(v?.theme, THEMES.map((t) => t.id), DEFAULT_THEME),
+    density: pick(v?.density, DENSITIES.map((d) => d.id), DEFAULT_DENSITY),
+    textSize: pick(v?.textSize, TEXT_SIZES, DEFAULT_TEXT_SIZE),
+  };
+}
+
+/** The theme on screen: System shows Light or Dark by the device. */
+export function shownTheme(theme: ThemeId, prefersDark: boolean): ShownTheme {
+  if (theme !== "system") return theme;
+  return prefersDark ? "dark" : "light";
+}
+
+export const isDark = (t: ShownTheme): boolean => t === "dark" || t === "oled";
+
+export const textScale = (t: TextSizeId): number => Number(t) / 100;
+
+function prefersDark(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
+}
+
+/** Sets data-theme (always the shown one, so CSS needs no media query), data-density and data-text. */
+export function applyDisplay(d: Display): ShownTheme {
+  const shown = shownTheme(d.theme, prefersDark());
+  if (typeof document === "undefined") return shown;
+  const root = document.documentElement;
+  root.dataset.theme = shown;
+  if (d.density === DEFAULT_DENSITY) delete root.dataset.density;
+  else root.dataset.density = d.density;
+  if (d.textSize === DEFAULT_TEXT_SIZE) delete root.dataset.text;
+  else root.dataset.text = d.textSize;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(d));
+  } catch {
+    // Storage blocked: the next start paints the defaults until settings load.
+  }
+  return shown;
+}
+
+/** Applies the copy kept from last time, before anything renders. */
+export function applyStoredDisplay(): Display {
+  let stored: unknown = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(KEY) ?? "null");
+  } catch {
+    stored = null;
+  }
+  const d = normalizeDisplay(stored as Partial<Record<keyof Display, unknown>> | null);
+  applyDisplay(d);
+  return d;
+}
+
+/** Calls back when the device switches between light and dark. Returns the unsubscribe function. */
+export function onSchemeChange(cb: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const m = window.matchMedia(DARK_QUERY);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}

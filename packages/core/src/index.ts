@@ -1,5 +1,7 @@
 import { createRoot } from "react-dom/client";
+import { applyStoredDisplay } from "./settings/display";
 import { createElement } from "react";
+import "./palette.css";
 import "./styles.css";
 import { setupMonaco } from "./editor/monacoSetup";
 import { EditorController } from "./editor/controller";
@@ -24,6 +26,8 @@ export type { Command } from "./commands/registry";
 
 /** Boots the shared UI into `el` with the host's providers. Returns the controller (for tests and host hooks). */
 export async function mountScratchpad(el: HTMLElement, platform: Platform, extraCommands: (c: EditorController) => import("./commands/registry").Command[] = () => []): Promise<EditorController> {
+  // The display settings kept from last time, before anything renders (settings.json loads later).
+  applyStoredDisplay();
   const monaco = setupMonaco();
   const controller = new EditorController(platform, monaco);
   controller.commands.register(builtinCommands(controller));

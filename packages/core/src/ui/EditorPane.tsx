@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
+import { textScale } from "../settings/display";
 import type * as Monaco from "monaco-editor";
 import { useApp, useController } from "./hooks";
 import type { Tab } from "../session/store";
@@ -16,7 +17,7 @@ function editorOptions(s: Settings, readOnly: boolean): Monaco.editor.IStandalon
   return {
     automaticLayout: true,
     fontFamily: s.fontFamily,
-    fontSize: s.fontSize,
+    fontSize: Math.round(s.fontSize * textScale(s.textSize)),
     wordWrap: s.wordWrap ? "on" : "off",
     minimap: { enabled: s.minimap },
     renderWhitespace: s.renderWhitespace ? "all" : "selection",
