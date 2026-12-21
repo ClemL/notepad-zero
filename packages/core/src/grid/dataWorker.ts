@@ -193,6 +193,13 @@ function editCells(cells: { row: number; column: number; value: string }[]): Edi
   return { ops, rowCount: view.length };
 }
 
+function renameColumn(column: number, name: string): EditResult {
+  const doc = requireDoc();
+  const op = doc.renameColumn(column, name);
+  columns = columns.map((c, i) => (i === column ? name : c));
+  return { ops: [op], rowCount: view.length, columns };
+}
+
 function addRow(): EditResult {
   const doc = requireDoc();
   const values = columns.map(() => "");
@@ -208,6 +215,10 @@ function deleteRows(viewRows: number[]): EditResult {
   const ops = doc.deleteRows(srcs);
   for (const s of [...srcs].sort((a, b) => b - a)) rows.splice(s, 1);
   return { ops, rowCount: applyView() };
+}
+
+function sameColumns(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((c, i) => c === b[i]);
 }
 
 function isNullish(v: Cell): boolean { return v === null || v === ""; }
@@ -341,6 +352,7 @@ self.onmessage = (ev: MessageEvent<{ id: number; msg: Request }>) => {
     switch (msg.op) {
       case "load": {
         const req = msg.req;
+        const prev = { columns, sort: sortState, filter: filterState };
         if (req.kind !== "csv") csvDoc = null;
         if (req.kind === "csv") result = loadCsv(req);
         else if (req.kind === "json") result = loadJson(req);
@@ -351,6 +363,16 @@ self.onmessage = (ev: MessageEvent<{ id: number; msg: Request }>) => {
         } else {
           raw = null; jsonMode = undefined; columns = req.columns; rows = req.rows;
           result = finish(false, rows.length);
+        }
+        // Same data reloaded after a text change (typing, undo, tail): keep the user's sort and filters.
+        if ((req.kind === "csv" || req.kind === "json") && req.keepView && !(result as LoadResult).error && sameColumns(prev.columns, columns)) {
+          const hasFilter = !!prev.filter.quick.trim() || Object.values(prev.filter.filters).some((v) => v.trim());
+          if (prev.sort || hasFilter) {
+            sortState = prev.sort;
+            filterState = prev.filter;
+            (result as LoadResult).rowCount = applyView();
+          }
+          (result as LoadResult).viewKept = true;
         }
         break;
       }
@@ -379,6 +401,9 @@ self.onmessage = (ev: MessageEvent<{ id: number; msg: Request }>) => {
         break;
       case "editCells":
         result = editCells(msg.cells);
+        break;
+      case "renameColumn":
+        result = renameColumn(msg.column, msg.name);
         break;
       case "addRow":
         result = addRow();

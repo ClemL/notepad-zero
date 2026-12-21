@@ -62,6 +62,17 @@ interface TailState {
   again: boolean;
   /** readOnly before tail mode was turned on. */
   wasReadOnly: boolean;
+  /** First bytes of the file as followed (up to TAIL_HEAD_BYTES): a different start means it was replaced. */
+  head: Uint8Array;
+}
+
+/** Bytes compared at the start of a followed file. Enough to get past fixed log headers (IIS, W3C) into a timestamp. */
+const TAIL_HEAD_BYTES = 1024;
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 /**
@@ -470,6 +481,7 @@ export class EditorController {
     const model = this.models.get(id);
     this.models.delete(id);
     this.largeTexts.delete(id);
+    this.largeGens.delete(id);
     this.savedVersions.delete(id);
     this.metaDirty.delete(id);
     this.viewStates.delete(id);
@@ -485,6 +497,19 @@ export class EditorController {
 
   async closeAll(): Promise<void> {
     for (const t of [...this.state.tabs]) if (!(await this.closeTab(t.id))) return;
+  }
+
+  private readonly largeGens = new Map<string, number>();
+
+  /** Replaces a large-file tab's text. Appends (tail mode) keep the generation so views can index only the new part. */
+  private setLargeText(id: string, text: string): void {
+    this.largeTexts.set(id, text);
+    this.largeGens.set(id, (this.largeGens.get(id) ?? 0) + 1);
+  }
+
+  /** Changes whenever a large-file tab's text is replaced rather than appended to. */
+  largeGeneration(id: string): number {
+    return this.largeGens.get(id) ?? 0;
   }
 
   getText(id: string): string {
@@ -545,7 +570,7 @@ export class EditorController {
     if (!opts.fromSession) this.touchRecent(ref);
     if (bytes.length > largeLimit) {
       const id = opts.id ?? newId();
-      this.largeTexts.set(id, info.text);
+      this.setLargeText(id, info.text);
       this.addTab({
         id, kind: "large", title: ref.name, fileRef: ref, language, encoding: info.encoding, eol: info.eol, dirty: false,
         viewMode: opts.viewMode ?? (hasPreview(language) && ["csv", "tsv", "jsonl", "json"].includes(language) ? "preview" : "edit"),
@@ -689,7 +714,7 @@ export class EditorController {
     const bytes = await this.platform.fs.readBytes(tab.fileRef);
     const info = decodeFile(bytes, tab.encoding === "windows-1252" ? undefined : undefined);
     if (tab.kind === "large") {
-      this.largeTexts.set(id, info.text);
+      this.setLargeText(id, info.text);
       updateTab(this.store, id, { sizeBytes: bytes.length, externalChange: false });
       return;
     }
@@ -765,7 +790,7 @@ export class EditorController {
     }
     const st: TailState = {
       offset: 0, decode: createStreamDecoder(tab.encoding), eol: new LineBreakNormalizer(),
-      timer: this.tailTimer(id), busy: false, again: false, wasReadOnly: !!tab.readOnly,
+      timer: this.tailTimer(id), busy: false, again: false, wasReadOnly: !!tab.readOnly, head: new Uint8Array(0),
     };
     this.tails.set(id, st);
     updateTab(this.store, id, { tail: true, readOnly: true, externalChange: false });
@@ -803,10 +828,11 @@ export class EditorController {
     if (this.tails.get(id) !== st) return;
     const info = decodeFile(bytes, tab.encoding);
     st.offset = bytes.length;
+    st.head = bytes.slice(0, TAIL_HEAD_BYTES);
     st.decode = createStreamDecoder(tab.encoding);
     st.eol.reset();
     if (tab.kind === "large") {
-      this.largeTexts.set(id, info.text);
+      this.setLargeText(id, info.text);
     } else {
       const model = this.models.get(id);
       if (!model) return;
@@ -827,16 +853,24 @@ export class EditorController {
         st.again = false;
         const ref = this.getTab(id)?.fileRef;
         if (!ref || !this.platform.fs.readFrom) return;
-        let r: { bytes: Uint8Array; size: number };
+        let r: { bytes: Uint8Array; size: number; head?: Uint8Array };
         try {
-          r = await this.platform.fs.readFrom(ref, st.offset);
+          r = await this.platform.fs.readFrom(ref, st.offset, st.head.length);
         } catch (e) {
           if (e instanceof FileNotFoundError) return; // rotated away; picked up again when it reappears
           throw e;
         }
         if (this.tails.get(id) !== st) return;
-        if (r.size < st.offset) { await this.loadTailBase(id); this.followEnd(id, false); continue; }
+        // Shrunk, or cleared and refilled past the old size between two polls: read the whole file again.
+        const replaced = r.size < st.offset || (!!r.head && !sameBytes(r.head, st.head));
+        if (replaced) { await this.loadTailBase(id); this.followEnd(id, false); continue; }
         if (!r.bytes.length) continue;
+        if (st.head.length < TAIL_HEAD_BYTES) {
+          const more = r.bytes.subarray(0, TAIL_HEAD_BYTES - st.head.length);
+          const head = new Uint8Array(st.head.length + more.length);
+          head.set(st.head); head.set(more, st.head.length);
+          st.head = head;
+        }
         st.offset += r.bytes.length;
         this.appendTail(id, st.decode(r.bytes));
         if (st.offset < r.size) st.again = true; // the provider capped this read
@@ -854,7 +888,7 @@ export class EditorController {
     if (!tab || !decoded) return;
     if (tab.kind === "large") {
       // Large-file view keeps the file's own line breaks and strips "\r" when it draws a line.
-      this.largeTexts.set(id, (this.largeTexts.get(id) ?? "") + decoded);
+      this.largeTexts.set(id, (this.largeTexts.get(id) ?? "") + decoded); // append: same generation
       updateTab(this.store, id, { sizeBytes: this.tails.get(id)?.offset });
       return;
     }

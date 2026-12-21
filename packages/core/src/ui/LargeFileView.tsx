@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useController } from "./hooks";
 import type { Tab } from "../session/store";
+import { extendLineIndex, type LineIndex } from "../text/lineIndex";
 
 const LINE_H = 19;
 
@@ -9,14 +10,17 @@ const LINE_H = 19;
 export function LargeFileView({ tab }: { tab: Tab }) {
   const c = useController();
   const text = c.largeTexts.get(tab.id) ?? "";
-  const starts = useMemo(() => {
-    const out: number[] = [0];
-    let i = -1;
-    while ((i = text.indexOf("\n", i + 1)) !== -1) out.push(i + 1);
-    return Uint32Array.from(out);
-  }, [text]);
+  const generation = c.largeGeneration(tab.id);
+  // Line-start index. Tail mode only appends, so a longer text of the same generation is indexed from where the
+  // last scan stopped instead of from the top.
+  const index = useRef<LineIndex | null>(null);
+  const { starts, count } = useMemo(() => {
+    const ix = extendLineIndex(index.current, text, generation);
+    index.current = ix;
+    return { starts: ix.starts, count: ix.count };
+  }, [text, generation]);
   const scroll = useRef<HTMLDivElement>(null);
-  const virt = useVirtualizer({ count: starts.length, getScrollElement: () => scroll.current, estimateSize: () => LINE_H, overscan: 40 });
+  const virt = useVirtualizer({ count: count, getScrollElement: () => scroll.current, estimateSize: () => LINE_H, overscan: 40 });
   const [goto, setGoto] = useState("");
   const [find, setFind] = useState("");
   const [hit, setHit] = useState<{ line: number; col: number } | null>(null);
@@ -29,11 +33,11 @@ export function LargeFileView({ tab }: { tab: Tab }) {
     if (el) atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - LINE_H * 2;
   };
   useEffect(() => {
-    if (tab.tail && atBottom.current && starts.length) virt.scrollToIndex(starts.length - 1, { align: "end" });
-  }, [tab.tail, starts.length, virt]);
+    if (tab.tail && atBottom.current && count) virt.scrollToIndex(count - 1, { align: "end" });
+  }, [tab.tail, count, virt]);
 
   const lineAt = (offset: number) => {
-    let lo = 0, hi = starts.length - 1;
+    let lo = 0, hi = count - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid - 1; }
     return lo;
   };
@@ -47,14 +51,14 @@ export function LargeFileView({ tab }: { tab: Tab }) {
     setHit({ line, col: idx - starts[line] });
     virt.scrollToIndex(line, { align: "center" });
   };
-  const lineText = (i: number) => text.slice(starts[i], i + 1 < starts.length ? starts[i + 1] - 1 : text.length).replace(/\r$/, "");
-  const gutter = String(starts.length).length * 8 + 16;
+  const lineText = (i: number) => text.slice(starts[i], i + 1 < count ? starts[i + 1] - 1 : text.length).replace(/\r$/, "");
+  const gutter = String(count).length * 8 + 16;
 
   return (
     <div className="sp-large">
       <div className="sp-toolbar">
-        <span className="muted">Large-file mode (read-only){tab.tail ? " · following (tail)" : ""} · {starts.length.toLocaleString()} lines</span>
-        <input className="sp-input small" placeholder="Go to line" value={goto} onChange={(e) => setGoto(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const n = Math.max(1, Math.min(starts.length, parseInt(goto, 10) || 1)); virt.scrollToIndex(n - 1, { align: "center" }); setHit({ line: n - 1, col: -1 }); } }} />
+        <span className="muted">Large-file mode (read-only){tab.tail ? " · following (tail)" : ""} · {count.toLocaleString()} lines</span>
+        <input className="sp-input small" placeholder="Go to line" value={goto} onChange={(e) => setGoto(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { const n = Math.max(1, Math.min(count, parseInt(goto, 10) || 1)); virt.scrollToIndex(n - 1, { align: "center" }); setHit({ line: n - 1, col: -1 }); } }} />
         <input className="sp-input small" placeholder="Find (Enter = next)" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") findNext(); }} />
       </div>
       <div className="sp-large-scroll" ref={scroll} onScroll={onScroll}>

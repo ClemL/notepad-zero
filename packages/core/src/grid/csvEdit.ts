@@ -230,6 +230,19 @@ export class CsvDocument {
     return op;
   }
 
+  /** Renames a column in the header record; returns the edit. Throws when the file has no header row. */
+  renameColumn(column: number, name: string): LineOp {
+    const h = this.header;
+    if (!h) throw new Error("This file has no header row to rename.");
+    const next = replaceField(this.rawByRecord.get(h) ?? this.source.slice(h.start, h.end), column, name, this.delimiter, this.style);
+    const op: LineOp = { kind: "replace", startLine: h.line, endLine: h.line + h.lines - 1, text: next };
+    const lines = lineCount(next);
+    this.shiftAfter(-1, lines - h.lines);
+    h.lines = lines;
+    this.rawByRecord.set(h, next);
+    return op;
+  }
+
   /** Appends a record after the last data record (or the header); returns the edit. */
   addRow(values: string[]): LineOp {
     const text = buildRecord(values, this.delimiter, this.style);

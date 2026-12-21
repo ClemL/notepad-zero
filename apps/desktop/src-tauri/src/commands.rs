@@ -54,21 +54,31 @@ pub async fn fs_read(path: String, st: State<'_, AppState>) -> R<Response> {
 /// Most bytes one `fs_read_from` call returns; tail mode calls again until it reaches the end.
 pub const READ_FROM_CAP: u64 = 16 * 1024 * 1024;
 
-/// Tail mode: the file's current length (8 bytes, little-endian) followed by the bytes from `offset` to the end
-/// (at most READ_FROM_CAP). A length below `offset` tells the caller the file was truncated or replaced.
+/// Most head bytes `fs_read_from` returns.
+pub const READ_FROM_HEAD_CAP: u32 = 64 * 1024;
+
+/// Tail mode. Layout: the file's current length (u64 LE), the head length H (u32 LE), the file's first H bytes
+/// (H = min(head_len, length, READ_FROM_HEAD_CAP)), then the bytes from `offset` to the end (at most READ_FROM_CAP).
+/// A length below `offset`, or a head that differs from the one seen before, tells the caller the file was replaced.
 /// std opens with FILE_SHARE_READ | WRITE | DELETE on Windows, so a log another process holds open can be read.
 #[tauri::command]
-pub async fn fs_read_from(path: String, offset: u64, st: State<'_, AppState>) -> R<Response> {
+pub async fn fs_read_from(path: String, offset: u64, head_len: Option<u32>, st: State<'_, AppState>) -> R<Response> {
     let p = st.scope.check(Path::new(&path))?;
-    let out = blocking(move || read_from(&p, offset, READ_FROM_CAP).map_err(|e| io_err(&p, e))).await??;
+    let head_len = head_len.unwrap_or(0);
+    let out = blocking(move || read_from(&p, offset, READ_FROM_CAP, head_len).map_err(|e| io_err(&p, e))).await??;
     Ok(Response::new(out))
 }
 
-pub fn read_from(p: &Path, offset: u64, cap: u64) -> std::io::Result<Vec<u8>> {
+pub fn read_from(p: &Path, offset: u64, cap: u64, head_len: u32) -> std::io::Result<Vec<u8>> {
     use std::io::{Read, Seek, SeekFrom};
     let mut f = std::fs::File::open(p)?;
     let len = f.metadata()?.len();
     let mut out = len.to_le_bytes().to_vec();
+    let h = (head_len.min(READ_FROM_HEAD_CAP) as u64).min(len);
+    let mut head = Vec::with_capacity(h as usize);
+    (&mut f).take(h).read_to_end(&mut head)?;
+    out.extend_from_slice(&(head.len() as u32).to_le_bytes());
+    out.extend_from_slice(&head);
     if len > offset {
         f.seek(SeekFrom::Start(offset))?;
         f.take((len - offset).min(cap)).read_to_end(&mut out)?;
@@ -502,16 +512,20 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("app.log");
         std::fs::write(&p, b"line1\nline2\n").unwrap();
-        let out = read_from(&p, 6, READ_FROM_CAP).unwrap();
-        assert_eq!(u64::from_le_bytes(out[..8].try_into().unwrap()), 12);
-        assert_eq!(&out[8..], b"line2\n");
-        // Capped read, then nothing new, then truncation reports the smaller length.
-        assert_eq!(&read_from(&p, 0, 3).unwrap()[8..], b"lin");
-        assert_eq!(read_from(&p, 12, READ_FROM_CAP).unwrap().len(), 8);
+        // (length, head, data)
+        let parse = |out: Vec<u8>| {
+            let len = u64::from_le_bytes(out[..8].try_into().unwrap());
+            let h = u32::from_le_bytes(out[8..12].try_into().unwrap()) as usize;
+            (len, out[12..12 + h].to_vec(), out[12 + h..].to_vec())
+        };
+        assert_eq!(parse(read_from(&p, 6, READ_FROM_CAP, 0).unwrap()), (12, vec![], b"line2\n".to_vec()));
+        // Head plus data from the same open handle.
+        assert_eq!(parse(read_from(&p, 6, READ_FROM_CAP, 5).unwrap()), (12, b"line1".to_vec(), b"line2\n".to_vec()));
+        // Capped read, then nothing new, then truncation reports the smaller length and a head clipped to it.
+        assert_eq!(parse(read_from(&p, 0, 3, 0).unwrap()).2, b"lin".to_vec());
+        assert_eq!(parse(read_from(&p, 12, READ_FROM_CAP, 0).unwrap()), (12, vec![], vec![]));
         std::fs::write(&p, b"x").unwrap();
-        let out = read_from(&p, 12, READ_FROM_CAP).unwrap();
-        assert_eq!(u64::from_le_bytes(out[..8].try_into().unwrap()), 1);
-        assert_eq!(out.len(), 8);
+        assert_eq!(parse(read_from(&p, 12, READ_FROM_CAP, 5).unwrap()), (1, b"x".to_vec(), vec![]));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

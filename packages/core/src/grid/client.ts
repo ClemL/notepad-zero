@@ -38,6 +38,7 @@ export class GridClient {
   /** CSV write-back: `row` values are view indices. */
   editCells(cells: { row: number; column: number; value: string }[]): Promise<EditResult> { return this.call({ op: "editCells", cells }); }
   addRow(): Promise<EditResult> { return this.call({ op: "addRow" }); }
+  renameColumn(column: number, name: string): Promise<EditResult> { return this.call({ op: "renameColumn", column, name }); }
   deleteRows(rows: number[]): Promise<EditResult> { return this.call({ op: "deleteRows", rows }); }
 
   dispose(): void {
