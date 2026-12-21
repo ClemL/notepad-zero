@@ -1,5 +1,5 @@
 import type { Keybinding } from "../settings/settings";
-import { eventKey, keyMatches, parseKey, type ParsedKey } from "./keys";
+import { eventKey, formatKeys, keyMatches, parseKey, type ParsedKey } from "./keys";
 
 export type MenuId = "file" | "edit" | "search" | "view" | "encoding" | "language" | "tools" | "run" | "help";
 
@@ -9,6 +9,11 @@ export interface Command {
   category?: string;
   /** Default keybindings. */
   keys?: string[];
+  /**
+   * Keys the editor (Monaco) answers to itself, such as Ctrl+F for Find. Shown in menus, the palette and
+   * Keyboard Shortcuts, never bound here, so Monaco keeps handling them.
+   */
+  hint?: string[];
   menu?: { id: MenuId; group?: number; order?: number };
   /** Hidden when it returns false (e.g. desktop-only commands on the web). */
   when?: () => boolean;
@@ -61,6 +66,21 @@ export class CommandRegistry {
 
   keysFor(id: string): string[] {
     return this.bindings.filter((b) => b.command === id).map((b) => b.spec);
+  }
+
+  /** The keys to show for a command: its bindings (after keybindings.json), else the editor's own keys. */
+  shortcutsFor(id: string): string[] {
+    const bound = this.keysFor(id);
+    return bound.length ? bound : (this.commands.get(id)?.hint ?? []);
+  }
+
+  /**
+   * A control's tooltip with its keys, as the owner's apps write them: "New tab (Ctrl+N or Alt+N)". Every key is
+   * named, since the browser keeps some (Ctrl+N) for itself on the web.
+   */
+  withKey(label: string, id: string): string {
+    const keys = this.shortcutsFor(id);
+    return keys.length ? `${label} (${formatKeys(keys)})` : label;
   }
 
   /** Returns the command bound to the event, if any and enabled. */

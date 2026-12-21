@@ -14,7 +14,7 @@ export function Sidebar() {
         {c.platform.fs.pickFolder && <button className={sidebar.view === "folder" ? "active" : ""} onClick={() => c.store.setState({ sidebar: { open: true, view: "folder" } })}>Folder</button>}
         <button className={sidebar.view === "outline" ? "active" : ""} onClick={() => c.store.setState({ sidebar: { open: true, view: "outline" } })}>Outline</button>
         <span className="sp-status-spacer" />
-        <button className="sp-icon-btn" onClick={() => c.store.setState({ sidebar: { ...sidebar, open: false } })} title="Close sidebar">×</button>
+        <button className="sp-icon-btn" onClick={() => c.store.setState({ sidebar: { ...sidebar, open: false } })} title={c.commands.withKey("Close sidebar", sidebar.view === "folder" ? "view.folder" : "view.outline")}>×</button>
       </div>
       {sidebar.view === "folder" ? <FolderTree /> : <Outline />}
     </aside>

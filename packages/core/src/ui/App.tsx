@@ -8,6 +8,7 @@ import { BottomPanel } from "./BottomPanel";
 import { Sidebar } from "./Sidebar";
 import { QuickPick } from "./QuickPick";
 import { Dialogs, Toasts } from "./Dialogs";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import type { EditorController } from "../editor/controller";
 import type { EditorCommand } from "../commands/builtin";
 
@@ -19,7 +20,7 @@ function useGlobalKeys(c: EditorController) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = c.state;
-      if (st.dialogs.length || st.quickPick) return;
+      if (st.dialogs.length || st.quickPick || st.shortcutsOpen) return;
       const cmd = c.commands.match(e) as EditorCommand | undefined;
       if (!cmd) return;
       const inMonaco = isMonacoTarget(e.target);
@@ -61,6 +62,7 @@ function Shell() {
       </div>
       <StatusBar />
       <QuickPick />
+      <ShortcutsDialog />
       <Dialogs />
       <Toasts />
       {dropping && <div className="sp-dropzone">Drop files to open</div>}

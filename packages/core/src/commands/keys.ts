@@ -36,9 +36,22 @@ export function keyMatches(spec: ParsedKey, e: ParsedKey): boolean {
   return spec.key === e.key && spec.ctrl === e.ctrl && spec.shift === e.shift && spec.alt === e.alt && spec.meta === e.meta;
 }
 
+const KEY_NAMES: Record<string, string> = {
+  arrowup: "Up", arrowdown: "Down", arrowleft: "Left", arrowright: "Right", pageup: "PageUp", pagedown: "PageDown",
+  escape: "Esc", " ": "Space", space: "Space",
+};
+
+/** "ctrl+shift+p" → "Ctrl+Shift+P", "alt+arrowup" → "Alt+Up", "ctrl+=" → "Ctrl+=". */
 export function formatKey(spec: string): string {
-  return spec
-    .split("+")
-    .map((p) => (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)))
+  // A trailing "+" is the plus key ("ctrl++"), not a separator.
+  const parts = spec.endsWith("++") ? [...spec.slice(0, -2).split("+"), "+"] : spec.split("+");
+  return parts
+    .map((p) => KEY_NAMES[p.toLowerCase()] ?? (p.length <= 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)))
     .join("+");
+}
+
+/** Every key for one command, for Keyboard Shortcuts: "Ctrl+N or Alt+N", "Ctrl+Tab, Ctrl+PageDown or …". */
+export function formatKeys(specs: readonly string[]): string {
+  const shown = specs.map(formatKey);
+  return shown.length < 2 ? (shown[0] ?? "") : `${shown.slice(0, -1).join(", ")} or ${shown[shown.length - 1]}`;
 }

@@ -122,6 +122,8 @@ export interface AppState {
   findInFilesOpen: boolean;
   dialogs: DialogRequest[];
   quickPick: QuickPickRequest | null;
+  /** Help › Keyboard Shortcuts (F1) is open. */
+  shortcutsOpen: boolean;
   toasts: Toast[];
   macro: { recording: boolean; hasMacro: boolean };
   cursor: { line: number; column: number; selection: number };
@@ -155,6 +157,7 @@ export const initialState = (): AppState => ({
   findInFilesOpen: false,
   dialogs: [],
   quickPick: null,
+  shortcutsOpen: false,
   toasts: [],
   macro: { recording: false, hasMacro: false },
   cursor: { line: 1, column: 1, selection: 0 },

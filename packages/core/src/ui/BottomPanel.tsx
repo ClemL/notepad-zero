@@ -39,7 +39,7 @@ export function BottomPanel() {
           <button key={t.id} role="tab" aria-selected={panel.active === t.id} className={panel.active === t.id ? "active" : ""} onClick={() => c.showPanel(t.id)}>{t.label}</button>
         ))}
         <span className="sp-status-spacer" />
-        <button className="sp-icon-btn" title="Close panel" onClick={() => c.store.setState((s) => ({ panel: { ...s.panel, open: false } }))}>×</button>
+        <button className="sp-icon-btn" title={c.commands.withKey("Close panel", "view.panel")} onClick={() => c.store.setState((s) => ({ panel: { ...s.panel, open: false } }))}>×</button>
       </div>
       <div className="sp-panel-body">
         {panel.active === "problems" && <ProblemsView />}
@@ -184,7 +184,7 @@ function OutputView() {
             ))}
           </select>
         </label>
-        <button className="sp-btn small" disabled={run.running || !run.history.length} onClick={() => void c.rerun(run.viewing)} title="Runs the same script, selection or arguments again">↻ Re-run</button>
+        <button className="sp-btn small" disabled={run.running || !run.history.length} onClick={() => void c.rerun(run.viewing)} title={c.commands.withKey("Runs the same script, selection or arguments again", "run.rerun")}>↻ Re-run</button>
         <button className="sp-btn small" disabled={!run.history.length} onClick={() => c.clearRunHistory()}>Clear history</button>
         <span className="muted">Last {runSettings.historyLimit} runs, kept in memory for this session only; never written to disk.</span>
       </div>
@@ -231,7 +231,7 @@ function SqlView() {
   return (
     <div className="sp-sqlpanel">
       <div className="sp-toolbar">
-        <button className="sp-btn small primary" disabled={sql.running} onClick={() => void c.runSql()}>▶ Execute</button>
+        <button className="sp-btn small primary" disabled={sql.running} onClick={() => void c.runSql()} title={c.commands.withKey("Execute the batch", "run.sql")}>▶ Execute</button>
         <label className="sp-check" title="Wraps the batch in BEGIN TRAN … ROLLBACK"><input type="checkbox" checked={sql.readOnly} onChange={(e) => c.store.setState((s) => ({ sql: { ...s.sql, readOnly: e.target.checked } }))} /> Read-only (rollback)</label>
         <span className="muted">{sql.connection ? `Connection: ${sql.connection}` : "No connection"}</span>
         <button className="sp-btn small" onClick={() => c.store.setState((s) => ({ sql: { ...s.sql, connection: undefined } }))}>Change connection</button>

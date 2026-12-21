@@ -191,8 +191,14 @@ palette, language auto-detect + manual override, dark/light theme, font settings
 ### 7. Keymap
 
 All spec defaults are bound (Ctrl+F/H, Ctrl+Shift+F, Ctrl+S, Ctrl+Shift+S, F5/F8/Shift+F5, Ctrl+Shift+V,
-Ctrl+Shift+P, Ctrl+Tab/Ctrl+Shift+Tab, Alt+drag). Help > Keyboard Shortcuts lists them; overrides go in the
-`keybindings` section of Settings (File > Settings).
+Ctrl+Shift+P, Ctrl+Tab/Ctrl+Shift+Tab, Alt+drag). F1 or Help > Keyboard Shortcuts opens a dialog that lists every
+key by section, with a filter; overrides go in the `keybindings` section of Settings (File > Settings) and show there,
+in the menus and in the palette. Keys the editor handles itself (Find, Replace, Go to Line, Move Line, Toggle
+Comment) are a command's `hint`: shown everywhere, never rebound. Buttons name their keys in their tooltips.
+
+F1 follows the standard shared with the owner's other apps (F1 lists the shortcuts) rather than VS Code's (F1 opens
+the palette); the palette stays on Ctrl+Shift+P. Ctrl+Shift+V keeps VS Code's meaning here (toggle preview), where the
+other apps use it for paste.
 
 ## Deviations from the spec
 
