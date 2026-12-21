@@ -1,0 +1,81 @@
+/*
+ * The shared palette and fonts of the owner's apps: csv-analysis, Execution-plan-analyzer,
+ * excel-lite, md-notebook, notepad-zero, release-logs and ZipToContext. This file is identical
+ * in each; change every copy together (sha1sum palette.css).
+ *
+ * It only defines variables, on :root, and selects nothing else, so it never fights an app's own
+ * rules. Each app maps its own colour names onto these in its Light, Dark, OLED and High contrast
+ * themes (for example `--panel: var(--dark-surface)`), so the four core themes look the same in
+ * every app. An app's own extra themes (Terminal, Paper, Fluent, Workbench) keep their colours.
+ *
+ * Every text colour clears 4.5:1 on its theme's bg, surface and surface-2; High contrast clears 7:1.
+ */
+:root {
+  /* Fonts: the system's own, so nothing is downloaded. Segoe UI and Cascadia on Windows. */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, "Liberation Mono", monospace;
+
+  /* Light */
+  --light-bg: #f6f7f9;
+  --light-surface: #ffffff;
+  --light-surface-2: #f0f2f5;
+  --light-border: #d8dce3;
+  --light-border-strong: #b8bec9;
+  --light-text: #16181d;
+  --light-text-muted: #5a6070;
+  --light-accent: #1a64d6;
+  --light-accent-contrast: #ffffff;
+  --light-accent-soft: #e3edfb;
+  --light-danger: #b4232c;
+  --light-warning: #8a6400;
+  --light-success: #0f7a3d;
+  --light-selection: #cfe0fa;
+
+  /* Dark */
+  --dark-bg: #101216;
+  --dark-surface: #181b21;
+  --dark-surface-2: #1f232b;
+  --dark-border: #2c313b;
+  --dark-border-strong: #424957;
+  --dark-text: #e7eaf0;
+  --dark-text-muted: #9aa3b2;
+  --dark-accent: #4d94ff;
+  --dark-accent-contrast: #0b0d10;
+  --dark-accent-soft: #1a2b45;
+  --dark-danger: #ff6b6b;
+  --dark-warning: #e0c04a;
+  --dark-success: #4ecf82;
+  --dark-selection: #264f78;
+
+  /* OLED: true black, as an AMOLED screen turns black pixels off; text dimmed a step. */
+  --oled-bg: #000000;
+  --oled-surface: #000000;
+  --oled-surface-2: #0d0d0d;
+  --oled-border: #2a2a2a;
+  --oled-border-strong: #444444;
+  --oled-text: #c9c9c9;
+  --oled-text-muted: #8a8a8a;
+  --oled-accent: #6cb6ff;
+  --oled-accent-contrast: #000000;
+  --oled-accent-soft: #0b1d33;
+  --oled-danger: #ff7b7b;
+  --oled-warning: #e0c04a;
+  --oled-success: #4ecf82;
+  --oled-selection: #1d3a5c;
+
+  /* High contrast: black on white, every border black. */
+  --contrast-bg: #ffffff;
+  --contrast-surface: #ffffff;
+  --contrast-surface-2: #f2f2f2;
+  --contrast-border: #000000;
+  --contrast-border-strong: #000000;
+  --contrast-text: #000000;
+  --contrast-text-muted: #333333;
+  --contrast-accent: #0037a6;
+  --contrast-accent-contrast: #ffffff;
+  --contrast-accent-soft: #dfe7f7;
+  --contrast-danger: #8b0000;
+  --contrast-warning: #594200;
+  --contrast-success: #00561f;
+  --contrast-selection: #b3c7ee;
+}

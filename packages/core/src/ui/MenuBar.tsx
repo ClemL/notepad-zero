@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useController, useCommandsVersion } from "./hooks";
 import type { MenuId } from "../commands/registry";
 import { formatKey } from "../commands/keys";
+import { DisplaySettingsButton } from "./DisplaySettings";
 
 const MENUS: { id: MenuId; label: string }[] = [
   { id: "file", label: "File" },
@@ -69,6 +70,8 @@ export function MenuBar() {
           </div>
         );
       })}
+      <span className="sp-menubar-spacer" />
+      <DisplaySettingsButton />
     </div>
   );
 }

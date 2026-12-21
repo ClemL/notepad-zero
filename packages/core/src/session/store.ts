@@ -1,4 +1,5 @@
 import { createStore } from "zustand/vanilla";
+import type { ShownTheme } from "../settings/display";
 import type { Diagnostic, EncodingName, Eol, FileRef, RecentFile, RunRequest, SearchHit, SearchQuery, TabKind, ViewMode, ReplacePreview, SqlResultSet } from "../providers";
 import { DEFAULT_SETTINGS, type Settings } from "../settings/settings";
 
@@ -115,6 +116,8 @@ export interface AppState {
   sidebar: { open: boolean; view: "folder" | "outline" };
   diagnostics: Record<string, Diagnostic[]>;
   settings: Settings;
+  /** The theme on screen: settings.theme, with System resolved by the device. */
+  shownTheme: ShownTheme;
   search: SearchState;
   run: RunState;
   sql: SqlState;
@@ -124,6 +127,8 @@ export interface AppState {
   quickPick: QuickPickRequest | null;
   /** Help › Keyboard Shortcuts (F1) is open. */
   shortcutsOpen: boolean;
+  /** The Display settings dialog (the menu bar's gear) is open. */
+  displayOpen: boolean;
   toasts: Toast[];
   macro: { recording: boolean; hasMacro: boolean };
   cursor: { line: number; column: number; selection: number };
@@ -140,6 +145,7 @@ export const initialState = (): AppState => ({
   sidebar: { open: false, view: "folder" },
   diagnostics: {},
   settings: DEFAULT_SETTINGS,
+  shownTheme: "dark",
   search: {
     query: { pattern: "", isRegex: false, matchCase: false, wholeWord: false, include: "", exclude: "" },
     replacement: "",
@@ -158,6 +164,7 @@ export const initialState = (): AppState => ({
   dialogs: [],
   quickPick: null,
   shortcutsOpen: false,
+  displayOpen: false,
   toasts: [],
   macro: { recording: false, hasMacro: false },
   cursor: { line: 1, column: 1, selection: 0 },

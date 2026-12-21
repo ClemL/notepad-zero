@@ -8,7 +8,7 @@ let mermaidId = 0;
 export function MarkdownView({ text, tab }: { text: string; tab: Tab }) {
   const c = useController();
   const ado = useApp((s) => s.settings.azureDevOps);
-  const theme = useApp((s) => s.settings.theme);
+  const theme = useApp((s) => s.shownTheme);
   const ref = useRef<HTMLDivElement>(null);
   const html = useMemo(() => renderMarkdown(text, { linkWorkItems: ado.linkWorkItems, organization: ado.organization, project: ado.project }), [text, ado]);
 
@@ -40,7 +40,7 @@ export function MarkdownView({ text, tab }: { text: string; tab: Tab }) {
     const blocks = [...root.querySelectorAll<HTMLElement>(".sp-mermaid")];
     if (blocks.length) {
       void import("mermaid").then(async ({ default: mermaid }) => {
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default" });
+        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" || theme === "oled" ? "dark" : "default" });
         for (const b of blocks) {
           if (cancelled) return;
           try {

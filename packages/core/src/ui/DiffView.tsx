@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { textScale } from "../settings/display";
 import { useApp, useController } from "./hooks";
 import type { Tab } from "../session/store";
 
@@ -23,14 +24,14 @@ export function DiffView({ tab }: { tab: Tab }) {
       renderSideBySide: !inline,
       ignoreTrimWhitespace: ignoreWs,
       fontFamily: settings.fontFamily,
-      fontSize: settings.fontSize,
+      fontSize: Math.round(settings.fontSize * textScale(settings.textSize)),
       minimap: { enabled: false },
       renderOverviewRuler: true,
     });
     ed.setModel({ original, modified });
     const sub = ed.onDidUpdateDiff(() => setChanges(ed.getLineChanges()?.length ?? 0));
     return () => { sub.dispose(); ed.setModel(null); ed.dispose(); };
-  }, [c, tab.diff, inline, ignoreWs, settings.fontFamily, settings.fontSize]);
+  }, [c, tab.diff, inline, ignoreWs, settings.fontFamily, settings.fontSize, settings.textSize]);
   return (
     <div className="sp-diff">
       <div className="sp-toolbar">
