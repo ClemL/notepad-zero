@@ -7,13 +7,14 @@
     "dev": "vite",
     "build": "tsc --noEmit -p . && vite build",
     "typecheck": "tsc --noEmit -p .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "pnpm --dir ../.. build:sidecar && tauri build --config src-tauri/tauri.bundle.json"
   },
   "dependencies": {
     "@scratchpad/core": "workspace:*",
     "@scratchpad/lint-web": "workspace:*",
     "@tauri-apps/api": "^2.13.0",
-    "@tauri-apps/plugin-dialog": "^2.9.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

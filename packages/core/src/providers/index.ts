@@ -34,6 +34,8 @@ export interface FileSystemProvider {
   readonly canWatch: boolean;
   /** True when files can be written back in place (FSA API or native). False: save = download. */
   readonly canWriteInPlace: boolean;
+  /** False when refs cannot be re-opened after a reload (no FSA): the session then stores every tab's content. */
+  readonly canRestoreRefs: boolean;
   open(opts?: { multiple?: boolean }): Promise<FileRef[]>;
   readBytes(ref: FileRef): Promise<Uint8Array>;
   writeBytes(ref: FileRef, bytes: Uint8Array): Promise<void>;
@@ -48,6 +50,15 @@ export interface FileSystemProvider {
   resolve?(id: string): Promise<FileRef | null>;
   /** Files handed to the app by the OS ("Open with", PWA file_handlers, single-instance args). */
   onExternalOpen?(cb: (refs: FileRef[]) => void): () => void;
+  /** Files dropped on the window. */
+  fromDataTransfer?(dt: DataTransfer): Promise<FileRef[]>;
+  /**
+   * Reads from `offset` to the current end of the file, plus the current size (tail mode). A size smaller than
+   * `offset` means the file was truncated or replaced.
+   */
+  readFrom?(ref: FileRef, offset: number): Promise<{ bytes: Uint8Array; size: number }>;
+  /** Finds a direct child by name (used to read scratchpad.lint.json from a workspace root). */
+  child?(dir: FileRef, name: string): Promise<FileRef | null>;
 }
 
 export interface SearchQuery {
@@ -190,6 +201,8 @@ export interface SessionTab {
   kind?: TabKind;
   /** For diff tabs: the two tab ids being compared. */
   diff?: { left: string; right: string };
+  /** Tail mode was on: resume following the file after restore. */
+  tail?: boolean;
 }
 
 export type TabKind = "text" | "diff" | "env" | "settings" | "large";
@@ -249,4 +262,20 @@ export interface Platform {
   setTitle?(title: string): void;
   /** Resolve a relative resource (e.g. Markdown image) against a file. */
   resolveResource?(base: FileRef, relative: string): Promise<string | null>;
+}
+
+/** Thrown by hosts when a persisted file needs a user gesture to re-grant access (web FSA). */
+export class PermissionRequiredError extends Error {
+  constructor(public readonly ref: FileRef) {
+    super(`Access to ${ref.name} must be granted again.`);
+    this.name = "PermissionRequiredError";
+  }
+}
+
+/** Thrown when a file no longer exists. */
+export class FileNotFoundError extends Error {
+  constructor(public readonly ref: FileRef) {
+    super(`${ref.path ?? ref.name} no longer exists.`);
+    this.name = "FileNotFoundError";
+  }
 }
