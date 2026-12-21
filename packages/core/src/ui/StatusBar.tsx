@@ -14,7 +14,7 @@ export function StatusBar() {
   const model = tab ? c.models.get(tab.id) : undefined;
   return (
     <div className="sp-statusbar" role="status">
-      <button className="sp-status-item" onClick={() => c.showPanel("problems", true)} title="Problems">
+      <button className="sp-status-item" onClick={() => c.showPanel("problems", true)} title={c.commands.withKey("Problems", "view.problems")}>
         ⊗ {errors} ⚠ {warnings}
       </button>
       {macro.recording && <span className="sp-status-item rec">● REC macro</span>}

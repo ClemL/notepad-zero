@@ -62,11 +62,11 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
 
     // ---------------------------------------------------------------- Edit
     { id: "edit.duplicateLine", title: "Duplicate Line", category: "Edit", keys: ["ctrl+d"], editorOnly: true, menu: { id: "edit", group: 1, order: 1 }, run: () => c.triggerEditorAction("editor.action.copyLinesDownAction") },
-    { id: "edit.deleteLine", title: "Delete Line", category: "Edit", editorOnly: true, menu: { id: "edit", group: 1, order: 2 }, run: () => c.triggerEditorAction("editor.action.deleteLines") },
-    { id: "edit.moveLineUp", title: "Move Line Up (Alt+Up)", category: "Edit", menu: { id: "edit", group: 1, order: 3 }, run: () => c.triggerEditorAction("editor.action.moveLinesUpAction") },
-    { id: "edit.moveLineDown", title: "Move Line Down (Alt+Down)", category: "Edit", menu: { id: "edit", group: 1, order: 4 }, run: () => c.triggerEditorAction("editor.action.moveLinesDownAction") },
+    { id: "edit.deleteLine", title: "Delete Line", category: "Edit", hint: ["ctrl+shift+k"], editorOnly: true, menu: { id: "edit", group: 1, order: 2 }, run: () => c.triggerEditorAction("editor.action.deleteLines") },
+    { id: "edit.moveLineUp", title: "Move Line Up", category: "Edit", hint: ["alt+arrowup"], menu: { id: "edit", group: 1, order: 3 }, run: () => c.triggerEditorAction("editor.action.moveLinesUpAction") },
+    { id: "edit.moveLineDown", title: "Move Line Down", category: "Edit", hint: ["alt+arrowdown"], menu: { id: "edit", group: 1, order: 4 }, run: () => c.triggerEditorAction("editor.action.moveLinesDownAction") },
     { id: "edit.joinLines", title: "Join Lines", category: "Edit", keys: ["ctrl+j"], editorOnly: true, menu: { id: "edit", group: 2, order: 99 }, run: () => c.transformText(LINE_OPS.join, { wholeLines: true }) },
-    { id: "edit.toggleComment", title: "Toggle Comment (Ctrl+/)", category: "Edit", menu: { id: "edit", group: 1, order: 5 }, run: () => c.triggerEditorAction("editor.action.commentLine") },
+    { id: "edit.toggleComment", title: "Toggle Comment", category: "Edit", hint: ["ctrl+/"], menu: { id: "edit", group: 1, order: 5 }, run: () => c.triggerEditorAction("editor.action.commentLine") },
     { id: "edit.columnSelect", title: "Column Selection Mode (or Alt+Drag / Alt+Shift+Arrows)", category: "Edit", menu: { id: "edit", group: 1, order: 6 }, run: () => {
       const ed = c.activeEditor;
       if (!ed) return;
@@ -79,8 +79,8 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "edit.unfoldAll", title: "Unfold All", category: "View", menu: { id: "view", group: 5, order: 2 }, run: () => c.triggerEditorAction("editor.unfoldAll") },
 
     // ---------------------------------------------------------------- Search
-    { id: "search.find", title: "Find (Ctrl+F)", category: "Search", menu: { id: "search", group: 1, order: 1 }, run: () => c.triggerEditorAction("actions.find") },
-    { id: "search.replace", title: "Replace (Ctrl+H)", category: "Search", menu: { id: "search", group: 1, order: 2 }, run: () => c.triggerEditorAction("editor.action.startFindReplaceAction") },
+    { id: "search.find", title: "Find", category: "Search", hint: ["ctrl+f"], menu: { id: "search", group: 1, order: 1 }, run: () => c.triggerEditorAction("actions.find") },
+    { id: "search.replace", title: "Replace", category: "Search", hint: ["ctrl+h"], menu: { id: "search", group: 1, order: 2 }, run: () => c.triggerEditorAction("editor.action.startFindReplaceAction") },
     { id: "search.findInFiles", title: "Find in Files…", category: "Search", keys: ["ctrl+shift+f"], global: true, menu: { id: "search", group: 1, order: 3 }, run: () => {
       const sel = c.activeEditor?.getModel() && c.activeEditor.getSelection();
       const text = sel && !sel.isEmpty() ? c.activeEditor!.getModel()!.getValueInRange(sel) : "";
@@ -88,9 +88,9 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
       c.showPanel("search");
     } },
     { id: "search.replaceInTabs", title: "Replace All in All Open Tabs…", category: "Search", keys: ["ctrl+shift+h"], global: true, menu: { id: "search", group: 1, order: 4 }, run: () => c.showPanel("replaceTabs") },
-    { id: "search.gotoLine", title: "Go to Line… (Ctrl+G)", category: "Search", menu: { id: "search", group: 2, order: 1 }, run: () => c.triggerEditorAction("editor.action.gotoLine") },
-    { id: "search.gotoSymbol", title: "Go to Symbol… (Ctrl+Shift+O)", category: "Search", menu: { id: "search", group: 2, order: 2 }, run: () => c.triggerEditorAction("editor.action.quickOutline") },
-    { id: "search.selectAllOccurrences", title: "Select All Occurrences (Ctrl+Shift+L)", category: "Search", menu: { id: "search", group: 2, order: 3 }, run: () => c.triggerEditorAction("editor.action.selectHighlights") },
+    { id: "search.gotoLine", title: "Go to Line…", category: "Search", hint: ["ctrl+g"], menu: { id: "search", group: 2, order: 1 }, run: () => c.triggerEditorAction("editor.action.gotoLine") },
+    { id: "search.gotoSymbol", title: "Go to Symbol…", category: "Search", hint: ["ctrl+shift+o"], menu: { id: "search", group: 2, order: 2 }, run: () => c.triggerEditorAction("editor.action.quickOutline") },
+    { id: "search.selectAllOccurrences", title: "Select All Occurrences", category: "Search", hint: ["ctrl+shift+l"], menu: { id: "search", group: 2, order: 3 }, run: () => c.triggerEditorAction("editor.action.selectHighlights") },
     { id: "search.countMatches", title: "Count Occurrences of Selection", category: "Search", menu: { id: "search", group: 2, order: 4 }, run: () => {
       const ed = c.activeEditor;
       const model = ed?.getModel();
@@ -116,7 +116,7 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "bookmark.clear", title: "Clear All Bookmarks", category: "Search", menu: { id: "search", group: 3, order: 7 }, run: () => c.bookmarks.clear() },
 
     // ---------------------------------------------------------------- View
-    { id: "view.palette", title: "Command Palette…", category: "View", keys: ["ctrl+shift+p", "f1"], global: true, menu: { id: "view", group: 1, order: 1 }, run: () => showPalette(c) },
+    { id: "view.palette", title: "Command Palette…", category: "View", keys: ["ctrl+shift+p"], global: true, menu: { id: "view", group: 1, order: 1 }, run: () => showPalette(c) },
     { id: "view.togglePreview", title: "Toggle Preview (Edit / Preview / Split)", category: "View", keys: ["ctrl+shift+v"], global: true, menu: { id: "view", group: 1, order: 2 }, run: () => c.cycleViewMode() },
     { id: "view.split", title: "Split Editor (Clone Tab)", category: "View", keys: ["ctrl+\\"], menu: { id: "view", group: 1, order: 3 }, run: () => c.toggleSplit() },
     { id: "view.compare", title: "Compare with Tab…", category: "View", keys: ["alt+d"], menu: { id: "view", group: 1, order: 4 }, run: () => c.compareWith() },
@@ -185,7 +185,7 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "run.sql", title: "Execute T-SQL (Azure SQL, Entra ID)", category: "Run", keys: ["ctrl+e"], menu: { id: "run", group: 2, order: 1 }, when: () => !!c.platform.sql, run: () => c.runSql() },
 
     // ---------------------------------------------------------------- Help
-    { id: "help.shortcuts", title: "Keyboard Shortcuts", category: "Help", menu: { id: "help", group: 1, order: 1 }, run: () => showPalette(c, true) },
+    { id: "help.shortcuts", title: "Keyboard Shortcuts", category: "Help", keys: ["f1"], global: true, menu: { id: "help", group: 1, order: 1 }, run: () => c.store.setState({ shortcutsOpen: true }) },
     { id: "help.keybindings", title: "Edit Keybindings (settings.json → keybindings)", category: "Help", menu: { id: "help", group: 1, order: 2 }, run: () => c.openSettings() },
     { id: "help.regex", title: "Regex Differences from Notepad++", category: "Help", menu: { id: "help", group: 1, order: 3 }, run: () => c.newUntitled(REGEX_HELP, "markdown") },
     { id: "help.about", title: "About Scratchpad", category: "Help", menu: { id: "help", group: 2, order: 1 }, run: () => c.confirm("Scratchpad", `Scratchpad 0.1.0 (${c.platform.name}).\nA Notepad++-style editor built on Monaco.`, [{ id: "ok", label: "OK", primary: true }]) },
@@ -198,12 +198,12 @@ function toggleSidebar(c: EditorController, view: "folder" | "outline") {
   c.store.setState({ sidebar: { open: !(s.open && s.view === view), view } });
 }
 
-export async function showPalette(c: EditorController, shortcutsOnly = false): Promise<void> {
+export async function showPalette(c: EditorController): Promise<void> {
   const items = c.commands
     .all()
-    .filter((x) => x.id !== "view.palette" && (!shortcutsOnly || c.commands.keysFor(x.id).length))
-    .map((x) => ({ id: x.id, label: `${x.category ? `${x.category}: ` : ""}${x.title}`, keys: c.commands.keysFor(x.id)[0] }))
+    .filter((x) => x.id !== "view.palette")
+    .map((x) => ({ id: x.id, label: `${x.category ? `${x.category}: ` : ""}${x.title}`, keys: c.commands.shortcutsFor(x.id)[0] }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  const id = await c.quickPick(shortcutsOnly ? "Keyboard shortcuts" : "Type a command", items);
+  const id = await c.quickPick("Type a command", items);
   if (id) await c.commands.execute(id);
 }

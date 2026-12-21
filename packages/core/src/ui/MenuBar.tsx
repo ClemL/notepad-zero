@@ -49,7 +49,7 @@ export function MenuBar() {
               <div className="sp-menu-dropdown" role="menu">
                 {items.map((it, i) => {
                   const sep = i > 0 && (items[i - 1].menu!.group ?? 0) !== (it.menu!.group ?? 0);
-                  const keys = c.commands.keysFor(it.id)[0];
+                  const keys = c.commands.shortcutsFor(it.id)[0];
                   return (
                     <div key={it.id}>
                       {sep && <div className="sp-menu-sep" />}

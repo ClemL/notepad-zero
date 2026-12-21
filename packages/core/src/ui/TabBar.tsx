@@ -37,6 +37,7 @@ export function TabBar() {
           <button
             className="sp-tab-close"
             aria-label={`Close ${t.title}`}
+            title={t.id === activeId ? c.commands.withKey("Close", "file.close") : "Close"}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); void c.closeTab(t.id); }}
           >
@@ -44,7 +45,7 @@ export function TabBar() {
           </button>
         </div>
       ))}
-      <button className="sp-tab-new" title="New tab" aria-label="New tab" onClick={() => c.newUntitled()}>+</button>
+      <button className="sp-tab-new" title={c.commands.withKey("New tab", "file.new")} aria-label="New tab" onClick={() => c.newUntitled()}>+</button>
       {menu && (
         <div className="sp-context" style={{ left: menu.x, top: menu.y }} onMouseLeave={() => setMenu(null)}>
           {[

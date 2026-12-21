@@ -232,7 +232,7 @@ export function EditorArea() {
         <div className="sp-pane right" onMouseDown={() => { c.activePane = "right"; }}>
           <div className="sp-pane-title">
             <span>{rightTab?.title ?? "—"}</span>
-            <button className="sp-icon-btn" title="Close split" onClick={() => c.toggleSplit()}>×</button>
+            <button className="sp-icon-btn" title={c.commands.withKey("Close split", "view.split")} onClick={() => c.toggleSplit()}>×</button>
           </div>
           <div className="sp-pane-body">
             <EditorHost pane="right" tabId={rightTab?.kind === "text" ? rightTab.id : null} visible={rightTab?.kind === "text"} />
