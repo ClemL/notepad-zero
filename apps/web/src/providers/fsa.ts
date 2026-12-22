@@ -100,15 +100,17 @@ export class FsaFileSystemProvider implements FileSystemProvider {
   }
 
   /** Tail mode: File snapshots are cheap, so this reads the current size and slices from `offset`. */
-  async readFrom(ref: FileRef, offset: number): Promise<{ bytes: Uint8Array; size: number }> {
+  async readFrom(ref: FileRef, offset: number, headLength = 0): Promise<{ bytes: Uint8Array; size: number; head?: Uint8Array }> {
     if (this.files.has(ref.id)) throw new Error("A dropped file is a snapshot and cannot be followed. Open it with File > Open instead.");
     const h = await this.handle(ref);
     if (!h || h.kind !== "file") throw new FileNotFoundError(ref);
     if ((await h.queryPermission({ mode: "read" })) !== "granted") throw new PermissionRequiredError(ref);
     try {
       const file = await h.getFile();
+      // One File snapshot for head and data, so both describe the same version of the file.
       const bytes = file.size > offset ? new Uint8Array(await file.slice(offset).arrayBuffer()) : new Uint8Array(0);
-      return { bytes, size: file.size };
+      const head = headLength ? new Uint8Array(await file.slice(0, headLength).arrayBuffer()) : undefined;
+      return { bytes, size: file.size, head };
     } catch (e) {
       if (isNotFound(e)) throw new FileNotFoundError(ref);
       throw e;

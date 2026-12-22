@@ -242,8 +242,8 @@ mark { background: var(--mark); color: inherit; }
 .sp-grid-hlabel { flex: 1; display: flex; gap: 4px; align-items: center; background: none; border: 0; height: 24px; padding: 0 calc(6px * var(--density)); cursor: pointer; font-weight: 600; overflow: hidden; min-width: 0; text-align: left; }
 .sp-grid-hlabel .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-grid-hlabel .sort { color: var(--info); font-size: calc(10px * var(--text-scale)); }
-.sp-grid-stats-btn { background: none; border: 0; color: var(--muted); cursor: pointer; height: 24px; padding: 0 calc(4px * var(--density)); }
-.sp-grid-stats-btn:hover { color: var(--fg); }
+.sp-grid-stats-btn, .sp-grid-rename-btn { background: none; border: 0; color: var(--muted); cursor: pointer; height: 24px; padding: 0 calc(4px * var(--density)); }
+.sp-grid-stats-btn:hover, .sp-grid-rename-btn:hover { color: var(--fg); }
 .sp-grid-resize { position: absolute; right: -3px; top: 0; width: 6px; height: 24px; cursor: col-resize; z-index: 2; }
 .sp-grid-filter { width: 100%; height: 24px; border: 0; border-top: 1px solid var(--border); background: var(--input); color: var(--fg); padding: 0 calc(6px * var(--density)); font: inherit; }
 .sp-grid-row { position: absolute; top: 0; left: 0; }
@@ -329,3 +329,4 @@ mark { background: var(--mark); color: inherit; }
 .sp-seg .sp-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .sp-display .sp-dialog-buttons { flex-wrap: wrap; }
 .sp-display kbd { margin-left: 6px; }
+.sp-grid-rename { flex: 1; min-width: 0; height: 22px; border: 2px solid var(--accent, #2f81f7); background: var(--input); color: var(--fg); padding: 0 4px; font: inherit; outline: none; }

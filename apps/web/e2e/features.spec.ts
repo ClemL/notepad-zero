@@ -177,3 +177,98 @@ test("CSV grid keeps sort and filter after its own edit", async ({ page }) => {
   await expect(grid.locator(".sp-grid-hcell .sort")).toHaveText("▲");
   await expect(grid.locator(".sp-grid-row").first().locator(".sp-grid-cell").nth(2)).toHaveText("A");
 });
+
+test("tail mode reloads a file cleared and refilled past its old size between polls", async ({ page }) => {
+  await sp(page).eval("c.updateSettings({ tail: { intervalMs: 200 } })");
+  await writeOpfs(page, "svc.log", "2026-12-20 old 1\n");
+  await openOpfs(page, "svc.log");
+  await sp(page).eval("c.toggleTail()");
+  await expect(page.locator(".sp-statusbar")).toContainText("● Tail");
+  // One write replaces the file with longer content that starts differently: size alone would look like growth.
+  await writeOpfs(page, "svc.log", "2026-12-21 new 1\n2026-12-21 new 2\n");
+  await expect.poll(() => text(page)).toBe("2026-12-21 new 1\n2026-12-21 new 2\n");
+  await writeOpfs(page, "svc.log", "2026-12-21 new 1\n2026-12-21 new 2\n2026-12-21 new 3\n");
+  await expect.poll(() => text(page)).toBe("2026-12-21 new 1\n2026-12-21 new 2\n2026-12-21 new 3\n");
+});
+
+test("tail mode in large-file mode appends lines to the virtualized view", async ({ page }) => {
+  await sp(page).eval("c.updateSettings({ largeFileThresholdMB: 0.0001, tail: { intervalMs: 200 } })"); // ~100 bytes
+  const base = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
+  await writeOpfs(page, "big.log", base);
+  await openOpfs(page, "big.log");
+  await expect(page.locator(".sp-large")).toContainText("21 lines");
+  await sp(page).eval("c.toggleTail()");
+  await expect(page.locator(".sp-large")).toContainText("following (tail)");
+  await writeOpfs(page, "big.log", base + "line 21\nline 22\n");
+  await expect(page.locator(".sp-large")).toContainText("23 lines");
+  await expect(page.locator(".sp-large-line", { hasText: "line 22" })).toBeVisible();
+});
+
+test("CSV grid keeps sort and filters after Undo, and renames columns in the header row", async ({ page }) => {
+  await writeOpfs(page, "r.csv", "id,state\r\n3,MA\r\n1,NY\r\n2,MA\r\n");
+  await openOpfs(page, "r.csv");
+  await page.keyboard.press("Control+Shift+V");
+  const grid = page.locator(".sp-grid");
+  await grid.locator(".sp-grid-hlabel", { hasText: "id" }).click();
+  await page.getByPlaceholder("Filter all columns…").fill("MA");
+  await expect(page.locator(".sp-grid-footer")).toContainText("2 of 3 rows");
+  await expect(grid.locator(".sp-grid-row").first().locator(".sp-grid-cell").nth(1)).toHaveText("2");
+
+  await grid.locator(".sp-grid-row").first().locator(".sp-grid-cell").nth(2).dblclick();
+  await page.getByLabel("Edit cell").fill("MA2");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => text(page)).toBe("id,state\n3,MA\n1,NY\n2,MA2\n");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => text(page)).toBe("id,state\n3,MA\n1,NY\n2,MA\n");
+  // The reload after Undo keeps the sort indicator, the filter and the sorted order.
+  await expect(grid.locator(".sp-grid-row").first().locator(".sp-grid-cell").nth(2)).toHaveText("MA");
+  await expect(grid.locator(".sp-grid-hcell .sort")).toHaveText("▲");
+  await expect(page.getByPlaceholder("Filter all columns…")).toHaveValue("MA");
+  await expect(page.locator(".sp-grid-footer")).toContainText("2 of 3 rows");
+  await expect(grid.locator(".sp-grid-row").first().locator(".sp-grid-cell").nth(1)).toHaveText("2");
+
+  // Rename a column: the header line changes, quoting applies, and the file keeps CRLF on save.
+  await page.getByRole("button", { name: "Rename column state" }).click();
+  await page.getByLabel("Column name").fill("US state, code");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => text(page)).toBe('id,"US state, code"\n3,MA\n1,NY\n2,MA\n');
+  await expect(grid.locator(".sp-grid-hcell .name")).toHaveText(["id", "US state, code"]);
+  await sp(page).eval("c.save()");
+  expect(String.fromCharCode(...(await readOpfs(page, "r.csv")))).toBe('id,"US state, code"\r\n3,MA\r\n1,NY\r\n2,MA\r\n');
+
+  // Without a header row there is nothing to rename.
+  await page.getByLabel("Header row").uncheck();
+  await expect(grid.locator(".sp-grid-hcell .name").first()).toHaveText("Column 1");
+  await expect(page.getByRole("button", { name: /^Rename column/ })).toHaveCount(0);
+});
+
+test("CSV grid stays in step when Undo follows a grid edit within the preview debounce", async ({ page }) => {
+  await writeOpfs(page, "u.csv", "id,v\n1,a\n2,b\n");
+  await openOpfs(page, "u.csv");
+  await page.keyboard.press("Control+Shift+V");
+  const grid = page.locator(".sp-grid");
+  await expect(grid.locator(".sp-grid-row")).toHaveCount(2);
+  // Make the tab dirty first: a clean-to-dirty switch would refresh the preview text by itself.
+  await grid.locator(".sp-grid-row").nth(0).locator(".sp-grid-cell").nth(2).dblclick();
+  await page.getByLabel("Edit cell").fill("A");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => text(page)).toBe("id,v\n1,A\n2,b\n");
+  await page.waitForTimeout(200); // let the preview text catch up
+  // Add a row and undo it in the same task, a few milliseconds apart (well inside the 50 ms text debounce).
+  await page.evaluate(async () => {
+    const c = (window as unknown as { __scratchpad: { activeTab: { id: string }; getText(id: string): string } }).__scratchpad;
+    const id = c.activeTab.id;
+    const before = c.getText(id);
+    const btn = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    btn("+ Row").click();
+    while (c.getText(id) === before) await new Promise((r) => setTimeout(r, 1));
+    btn("Undo").click();
+  });
+  await expect.poll(() => text(page)).toBe("id,v\n1,A\n2,b\n");
+  await expect(grid.locator(".sp-grid-row")).toHaveCount(2);
+  // The next edit lands on the right line.
+  await grid.locator(".sp-grid-row").nth(1).locator(".sp-grid-cell").nth(2).dblclick();
+  await page.getByLabel("Edit cell").fill("B");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => text(page)).toBe("id,v\n1,A\n2,B\n");
+});

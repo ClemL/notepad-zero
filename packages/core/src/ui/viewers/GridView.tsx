@@ -32,6 +32,8 @@ export interface GridEditing {
   undo(redo?: boolean): void;
   /** Adding rows needs every record loaded (no row cap), so the new line lands at the end of the file. */
   canAddRow: boolean;
+  /** Column names can be renamed only when the first record is a header row. */
+  canRename: boolean;
 }
 
 type Editing = { r: number; c: number; value: string; original: string };
@@ -44,6 +46,7 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
   const c = useController();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [rowCount, setRowCount] = useState(info.rowCount);
+  const [columns, setColumns] = useState<string[]>(info.columns);
   const [widths, setWidths] = useState<number[]>(() => info.columns.map((h) => clampW(h.length * 8 + 40)));
   const [sort, setSort] = useState<{ col: number; dir: "asc" | "desc" } | null>(null);
   const [filters, setFilters] = useState<Record<number, string>>({});
@@ -56,26 +59,39 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
   const loading = useRef(new Set<number>());
   const [, force] = useState(0);
   const dragging = useRef(false);
+  /** -1 until columns are auto-sized for the current fresh load. */
+  const sized = useRef(-1);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [renaming, setRenaming] = useState<{ c: number; value: string } | null>(null);
+  const renamingRef = useRef<{ c: number; value: string } | null>(null);
+  renamingRef.current = renaming;
   const editingRef = useRef<Editing | null>(null);
   editingRef.current = editing;
 
   useEffect(() => {
     setRowCount(info.rowCount);
-    setWidths(info.columns.map((h) => clampW(h.length * 8 + 40)));
-    setSort(null); setFilters({}); setQuick(""); setSel(null); setStats(null); setEditing(null);
+    setColumns(info.columns);
+    setStats(null); setEditing(null); setRenaming(null);
     cache.current.clear(); loading.current.clear();
     setViewGen((g) => g + 1);
+    if (info.viewKept) {
+      // Same columns after a text change (undo, typing, tail): keep sort, filters, widths; clamp the selection.
+      const last = info.rowCount - 1;
+      setSel((s) => (s && last >= 0 ? { ...s, r0: Math.min(s.r0, last), r1: Math.min(s.r1, last) } : null));
+      return;
+    }
+    setWidths(info.columns.map((h) => clampW(h.length * 8 + 40)));
+    sized.current = -1;
+    setSort(null); setFilters({}); setQuick(""); setSel(null);
   }, [info, generation]);
 
-  // Auto-size columns from the first block once.
-  const sized = useRef(-1);
+  // Auto-size columns from the first block once per fresh load.
   useEffect(() => {
-    if (sized.current === generation) return;
+    if (sized.current !== -1) return;
     const first = cache.current.get(0);
     if (!first) return;
-    sized.current = generation;
-    setWidths(info.columns.map((h, ci) => {
+    sized.current = Math.max(1, generation);
+    setWidths(columns.map((h, ci) => {
       let max = h.length;
       for (const r of first.slice(0, 100)) max = Math.max(max, String(r[ci] ?? "").length);
       return clampW(max * 7.5 + 24);
@@ -184,10 +200,21 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
     if (ed.value !== ed.original) await writeCells([{ row: ed.r, column: ed.c, value: ed.value }]);
     if (move) {
       const r = Math.max(0, Math.min(rowCount - 1, ed.r + move[0]));
-      const ci = Math.max(0, Math.min(info.columns.length - 1, ed.c + move[1]));
+      const ci = Math.max(0, Math.min(columns.length - 1, ed.c + move[1]));
       selectCell(r, ci, false);
       virt.scrollToIndex(r, { align: "auto" });
     }
+    scrollRef.current?.focus();
+  };
+
+  const commitRename = async () => {
+    const rn = renamingRef.current;
+    if (!rn) return;
+    renamingRef.current = null;
+    setRenaming(null);
+    if (!edit || rn.value === columns[rn.c]) return;
+    const res = await client.renameColumn(rn.c, rn.value);
+    if (edit.apply(res) && res.columns) setColumns(res.columns);
     scrollRef.current?.focus();
   };
 
@@ -238,7 +265,7 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
       let dropped = 0;
       grid.forEach((line, dr) => line.forEach((v, dc) => {
         const r = top + dr, ci = left + dc;
-        if (r < rowCount && ci < info.columns.length) cells.push({ row: r, column: ci, value: v });
+        if (r < rowCount && ci < columns.length) cells.push({ row: r, column: ci, value: v });
         else dropped++;
       }));
       if (dropped) c.toast(`${dropped.toLocaleString()} pasted value(s) fell outside the grid and were skipped.`);
@@ -257,14 +284,14 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
       if (e.key.length === 1) { e.preventDefault(); beginEdit(sel.r1, sel.c1, e.key); return; }
     }
     if (ctrl && e.key.toLowerCase() === "c") { e.preventDefault(); void copy(e.shiftKey); return; }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setSel({ r0: 0, c0: 0, r1: rowCount - 1, c1: info.columns.length - 1 }); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setSel({ r0: 0, c0: 0, r1: rowCount - 1, c1: columns.length - 1 }); return; }
     if (!sel) return;
     const mv: Record<string, [number, number]> = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], PageDown: [20, 0], PageUp: [-20, 0] };
     const d = mv[e.key];
     if (!d) return;
     e.preventDefault();
     const r = Math.max(0, Math.min(rowCount - 1, (e.shiftKey ? sel.r1 : sel.r0) + d[0]));
-    const ci = Math.max(0, Math.min(info.columns.length - 1, (e.shiftKey ? sel.c1 : sel.c0) + d[1]));
+    const ci = Math.max(0, Math.min(columns.length - 1, (e.shiftKey ? sel.c1 : sel.c0) + d[1]));
     selectCell(r, ci, e.shiftKey);
     virt.scrollToIndex(r, { align: "auto" });
   };
@@ -300,16 +327,35 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
           </span>
         )}
       </div>
-      <div className="sp-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKey} onPaste={onPaste} role="grid" aria-rowcount={rowCount} aria-colcount={info.columns.length} aria-readonly={!edit}>
+      <div className="sp-grid" ref={scrollRef} tabIndex={0} onKeyDown={onKey} onPaste={onPaste} role="grid" aria-rowcount={rowCount} aria-colcount={columns.length} aria-readonly={!edit}>
         <div style={{ height: virt.getTotalSize() + headerH, width: totalWidth, position: "relative" }}>
           <div className="sp-grid-header" style={{ width: totalWidth, height: headerH }}>
             <div className="sp-grid-hcell rownum" style={{ width: ROWNUM_W, left: 0 }}>#</div>
-            {info.columns.map((col, ci) => (
+            {columns.map((col, ci) => (
               <div key={ci} className="sp-grid-hcell" style={{ width: widths[ci], left: offsets[ci] }} role="columnheader" title={col}>
-                <button className="sp-grid-hlabel" onClick={() => void toggleSort(ci)}>
-                  <span className="name">{col}</span>
-                  {sort?.col === ci && <span className="sort">{sort.dir === "asc" ? "▲" : "▼"}</span>}
-                </button>
+                {renaming?.c === ci ? (
+                  <input
+                    className="sp-grid-rename"
+                    aria-label="Column name"
+                    autoFocus
+                    value={renaming.value}
+                    onChange={(e) => { const value = e.target.value; setRenaming((r) => (r ? { ...r, value } : r)); }}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === "Enter") { e.preventDefault(); void commitRename(); }
+                      else if (e.key === "Escape") { e.preventDefault(); setRenaming(null); scrollRef.current?.focus(); }
+                    }}
+                    onBlur={() => void commitRename()}
+                  />
+                ) : (
+                  <button className="sp-grid-hlabel" onClick={() => void toggleSort(ci)}>
+                    <span className="name">{col}</span>
+                    {sort?.col === ci && <span className="sort">{sort.dir === "asc" ? "▲" : "▼"}</span>}
+                  </button>
+                )}
+                {edit?.canRename && renaming?.c !== ci && (
+                  <button className="sp-grid-rename-btn" title="Rename column" aria-label={`Rename column ${col}`} onClick={() => setRenaming({ c: ci, value: col })}>✎</button>
+                )}
                 <button className="sp-grid-stats-btn" title="Column statistics" onClick={(e) => void showStats(ci, offsets[ci] - (scrollRef.current?.scrollLeft ?? 0) + (e.currentTarget.offsetLeft ?? 0))}>Σ</button>
                 <span className="sp-grid-resize" onMouseDown={(e) => startResize(ci, e)} />
                 {showFilters && (
@@ -329,7 +375,7 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
             return (
               <div key={vi.key} className={`sp-grid-row${vi.index % 2 ? " odd" : ""}`} style={{ transform: `translateY(${vi.start + headerH}px)`, width: totalWidth, height: ROW_H }} role="row">
                 <div className="sp-grid-cell rownum" style={{ width: ROWNUM_W, left: 0 }}>{(vi.index + 1).toLocaleString()}</div>
-                {info.columns.map((_, ci) => {
+                {columns.map((_, ci) => {
                   const v = row?.[ci];
                   return (
                     <div
@@ -393,7 +439,7 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
         </div>
       )}
       <div className="sp-grid-footer">
-        <span>{rowCount.toLocaleString()} of {info.totalRows.toLocaleString()} rows · {info.columns.length} columns</span>
+        <span>{rowCount.toLocaleString()} of {info.totalRows.toLocaleString()} rows · {columns.length} columns</span>
         {sel && <span className="muted">Selected {(Math.abs(sel.r1 - sel.r0) + 1).toLocaleString()} × {Math.abs(sel.c1 - sel.c0) + 1}</span>}
         {footer}
       </div>
@@ -430,34 +476,58 @@ export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "c
   const isLines = tab.language === "jsonl" || /\.(jsonl|ndjson)$/i.test(tab.fileRef?.name ?? "");
 
   const optsKey = JSON.stringify([kind, delimiter, header, flatten, path, isLines, loadAll, settings.previewRowCap, tab.language, reloadTick]);
+
+  // Any change to the buffer that the grid did not make itself (typing, undo, redo) invalidates the worker's copy at
+  // once, and schedules a reload. The debounced `text` alone is not enough: an undo right after a grid edit can land
+  // inside the debounce window and leave the delivered text equal to what the grid loaded before its edit.
+  const [externalTick, setExternalTick] = useState(0);
   useEffect(() => {
     const model = c.models.get(tab.id);
+    if (!model || kind !== "csv") return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const sub = model.onDidChangeContent(() => {
+      if (applying.current) return;
+      synced.current = -1;
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setExternalTick((x) => x + 1), 60);
+    });
+    return () => { sub.dispose(); if (t) clearTimeout(t); };
+  }, [c, tab.id, kind]);
+
+  useEffect(() => {
+    const model = c.models.get(tab.id);
+    // Load what the buffer holds now (the `text` prop may lag behind by its debounce).
+    const src = model ? c.getText(tab.id) : text;
+    const version = model ? model.getAlternativeVersionId() : -1;
     // The grid's own edit: the worker already holds this text, so keep sort, filters and scroll position.
-    if (kind === "csv" && model && optsKey === loadedKey.current && (applying.current || (model.getAlternativeVersionId() === synced.current && c.getText(tab.id) === text))) return;
+    if (kind === "csv" && model && optsKey === loadedKey.current && (applying.current || version === synced.current)) return;
+    // Only the text changed (typing, undo, tail): ask the worker to keep the current sort and filters.
+    const keepView = optsKey === loadedKey.current;
     loadedKey.current = optsKey;
     let cancelled = false;
-    const version = kind === "csv" && model && c.getText(tab.id) === text ? model.getAlternativeVersionId() : -1;
     synced.current = -1;
     setBusy(true);
     const cap = loadAll ? undefined : settings.previewRowCap;
     const req: LoadRequest = kind === "csv"
-      ? { kind: "csv", text, delimiter: delimiter || (tab.language === "tsv" ? "\t" : text.length < 4_000_000 ? sniffDelimiter(text) : ""), header, rowCap: cap }
-      : { kind: "json", text, flatten, path, lines: isLines, rowCap: cap };
+      ? { kind: "csv", text: src, delimiter: delimiter || (tab.language === "tsv" ? "\t" : src.length < 4_000_000 ? sniffDelimiter(src) : ""), header, rowCap: cap, keepView }
+      : { kind: "json", text: src, flatten, path, lines: isLines, rowCap: cap, keepView };
     const start = performance.now();
     void client.load(req).then((r) => {
       if (cancelled) return;
-      synced.current = version;
+      // Editable only if the buffer did not change while the worker parsed it (a change schedules another load).
+      synced.current = kind === "csv" && model && model.getAlternativeVersionId() === version ? version : -1;
       setInfo(r); setGen((g) => g + 1); setBusy(false); setCell(null);
       if (import.meta.env?.DEV) console.debug(`grid load ${Math.round(performance.now() - start)} ms, ${r.totalRows} rows`);
     }).catch((e: Error) => { if (!cancelled) { setInfo({ columns: [], rowCount: 0, totalRows: 0, truncated: false, error: e.message }); setBusy(false); } });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, text, optsKey]);
+  }, [client, text, optsKey, externalTick]);
 
   const reloadGrid = (why: string) => { synced.current = -1; c.toast(why); setReloadTick((t) => t + 1); };
   const canEdit = kind === "csv" && tab.kind === "text" && !tab.readOnly && !tab.tail && !!info?.editable;
   const edit: GridEditing | undefined = canEdit ? {
     canAddRow: !info?.truncated,
+    canRename: header,
     apply: (res) => {
       const model = c.models.get(tab.id);
       if (!model || model.getAlternativeVersionId() !== synced.current) { reloadGrid("The text changed since the grid loaded it; the grid was reloaded. Repeat the edit."); return false; }

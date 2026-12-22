@@ -54,9 +54,10 @@ export interface FileSystemProvider {
   fromDataTransfer?(dt: DataTransfer): Promise<FileRef[]>;
   /**
    * Reads from `offset` to the current end of the file, plus the current size (tail mode). A size smaller than
-   * `offset` means the file was truncated or replaced.
+   * `offset` means the file was truncated or replaced. With `headLength`, also returns the file's first bytes (up to
+   * that many) so a file that was cleared and refilled past the old size can be told apart from one that grew.
    */
-  readFrom?(ref: FileRef, offset: number): Promise<{ bytes: Uint8Array; size: number }>;
+  readFrom?(ref: FileRef, offset: number, headLength?: number): Promise<{ bytes: Uint8Array; size: number; head?: Uint8Array }>;
   /** Finds a direct child by name (used to read scratchpad.lint.json from a workspace root). */
   child?(dir: FileRef, name: string): Promise<FileRef | null>;
 }

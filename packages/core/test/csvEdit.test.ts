@@ -82,3 +82,20 @@ describe("CsvDocument edits", () => {
     expect(t).toBe("h\nb");
   });
 });
+
+describe("CsvDocument.renameColumn", () => {
+  it("rewrites only the header and shifts records when the header grows", async () => {
+    const { CsvDocument, applyLineOps } = await import("../src/grid/csvEdit");
+    const text = "id,name\n1,a\n2,b\n";
+    const doc = CsvDocument.parse(text, ",", true);
+    const op = doc.renameColumn(1, "full\nname");
+    const after = applyLineOps(text, [op]);
+    expect(after).toBe('id,"full\nname"\n1,a\n2,b\n');
+    expect(applyLineOps(after, [doc.editCell(1, 1, "B")])).toBe('id,"full\nname"\n1,a\n2,B\n');
+  });
+
+  it("refuses when there is no header row", async () => {
+    const { CsvDocument } = await import("../src/grid/csvEdit");
+    expect(() => CsvDocument.parse("1,a\n", ",", false).renameColumn(0, "x")).toThrow(/no header/);
+  });
+});
