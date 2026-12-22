@@ -73,7 +73,8 @@ function getMd(opts: MarkdownOptions): MD {
     if (lang === "mermaid") return `<div class="sp-mermaid">${code}</div>`;
     return `<pre class="sp-code"><code data-lang="${md.utils.escapeHtml(lang)}">${code}</code></pre>`;
   };
-  if (opts.linkWorkItems) workItemPlugin(md, opts);
+  // No organization is built in: links appear once settings.json names an organization and a project.
+  if (opts.linkWorkItems && opts.organization.trim() && opts.project.trim()) workItemPlugin(md, opts);
   // Tables get a wrapper class for styling.
   md.renderer.rules.table_open = () => '<table class="sp-md-table">';
   // Source line attributes for scroll sync.

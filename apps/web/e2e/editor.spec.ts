@@ -99,7 +99,10 @@ test("Markdown preview renders GFM, sanitizes HTML, and links work items", async
   await expect(md.locator("h1")).toHaveText("Title");
   await expect(md.locator("input[type=checkbox][checked]")).toHaveCount(1);
   await expect(md.locator("table td")).toHaveCount(2);
-  await expect(md.locator("a.sp-workitem").first()).toHaveAttribute("href", "https://dev.azure.com/inscriptrx/Org/_workitems/edit/2242");
+  // No organization is built in: work items link once settings name one.
+  await expect(md.locator("a.sp-workitem")).toHaveCount(0);
+  await sp(page).eval("c.updateSettings({ azureDevOps: { linkWorkItems: true, organization: 'fabrikamrx', project: 'Org' } })");
+  await expect(md.locator("a.sp-workitem").first()).toHaveAttribute("href", "https://dev.azure.com/fabrikamrx/Org/_workitems/edit/2242");
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 });
 
