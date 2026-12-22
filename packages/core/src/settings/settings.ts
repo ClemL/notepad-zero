@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   grid: { previewRowCap: 200_000, flattenJson: true },
   run: { shell: "pwsh", loadProfile: false, executionPolicyBypass: false, promptForParameters: true, historyLimit: 20 },
   tail: { intervalMs: 1000 },
-  azureDevOps: { linkWorkItems: true, organization: "inscriptrx", project: "Org" },
+  azureDevOps: { linkWorkItems: true, organization: "", project: "" },
   recentLimit: 20,
   keybindings: [],
 };

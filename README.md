@@ -183,7 +183,7 @@ owner's other apps, and the editor's theme is built from the same colours.
 | Feature | Status | Notes |
 |---|---|---|
 | Azure SQL runner (Entra ID) | ✅ D | `DefaultAzureCredential` token callback, encrypted connection, no passwords stored. Read-only mode: one transaction, always rolled back, plus `ApplicationIntent=ReadOnly`. Batches split by the parser, so a syntax error stops execution before connecting. 10,000 rows per result set shown |
-| Azure DevOps work-item links | ✅ | `#1234` / `AB#1234` → `https://dev.azure.com/inscriptrx/Org/_workitems/edit/1234` (organization/project in settings) |
+| Azure DevOps work-item links | ✅ | `#1234` / `AB#1234` → `https://dev.azure.com/<organization>/<project>/_workitems/edit/1234` once `azureDevOps.organization` and `.project` are set in settings.json; none is built in |
 | YAML lint | ◐ | Syntax only; Azure Pipelines schema not wired |
 | X12/EDI viewer | ✅ | Segment-per-line formatting and element highlighting |
 
