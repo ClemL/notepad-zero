@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @scratchpad/web e2e",
+    "docs:images": "pnpm --filter @scratchpad/web docs:images",
     "tauri": "pnpm --filter @scratchpad/desktop tauri",
     "build:sidecar": "dotnet publish sidecar/Scratchpad.Sidecar/Scratchpad.Sidecar.csproj -c Release -o sidecar/publish",
     "test:sidecar": "dotnet test sidecar/Scratchpad.Sidecar.Tests",
