@@ -8,7 +8,8 @@
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit -p .",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "docs:images": "playwright test -c playwright.docs.config.ts"
   },
   "dependencies": {
     "@scratchpad/core": "workspace:*",

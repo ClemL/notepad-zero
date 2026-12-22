@@ -10,6 +10,10 @@ A Notepad++-style editor that ships two ways from one React + TypeScript + Monac
 The UI never calls a platform API. It talks to the provider interfaces in
 [`packages/core/src/providers/index.ts`](packages/core/src/providers/index.ts); each host implements them.
 
+**New here?** [Getting started](docs/getting-started.md) covers your first five minutes. [Features](docs/features.md) is a tour of the editor, viewers, linters and desktop tools, with pictures.
+
+![Scratchpad with a T-SQL script open and its lint findings in the Problems panel](docs/images/editor.png)
+
 ## Repository layout
 
 ```
@@ -20,6 +24,7 @@ apps/desktop           Desktop host (Tauri providers in src/platform.ts)
 apps/desktop/src-tauri Tauri app crate (commands, scope, events) + native/ (Tauri-free logic, unit-tested)
 sidecar                .NET 10 JSON-RPC sidecar (ScriptDom, SqlClient) + MSTest project
 scripts                Fixture generator (spec §9.4)
+docs                   Getting started and Features pages; docs/capture retakes their pictures
 ```
 
 ## Prerequisites
@@ -55,6 +60,9 @@ pnpm typecheck
 pnpm test:rust                # cargo test (native crate + app crate)
 pnpm test:sidecar             # MSTest
 node scripts/generate-fixtures.mjs [--small]   # encodings, nested JSON, 100 MB log, 500k-row CSV
+
+# Docs
+pnpm docs:images              # retakes docs/images from the web build (run pnpm build first; GIFs need ffmpeg)
 ```
 
 The sidecar can also be pointed at explicitly with `SCRATCHPAD_SIDECAR=<path to Scratchpad.Sidecar.exe>`.
