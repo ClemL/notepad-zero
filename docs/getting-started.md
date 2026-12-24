@@ -21,8 +21,17 @@ Markdown notes and log files.
 | The desktop app | Windows 10 or 11 with the WebView2 runtime, which the installer adds if it is missing |
 | PowerShell features (desktop) | PowerShell 7 (`pwsh`); PSScriptAnalyzer is optional |
 
-To run it locally: `pnpm install`, then `pnpm dev` (web, http://localhost:5173) or `pnpm tauri dev`
-(desktop). The README's [Commands](../README.md#commands) section lists them all.
+To run it locally on a fresh Windows PC, run the setup script from the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+Once prerequisites are installed, run `pnpm install`, then `pnpm dev` (web, http://localhost:5173) or
+`pnpm tauri dev` (desktop, Vite on http://localhost:1420; run `pnpm build:sidecar` first for ScriptDom
+T-SQL linting and Azure SQL). See the README's [Vanilla Windows PC setup](../README.md#vanilla-windows-pc-setup),
+[Commands](../README.md#commands) and [Troubleshooting](../README.md#troubleshooting-desktop) sections for
+script options and fixes for common issues (such as installing `pnpm` or freeing port `1420`).
 
 ## Web or desktop
 

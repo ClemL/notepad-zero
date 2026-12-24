@@ -23,7 +23,7 @@ apps/web               Web host (FSA + IndexedDB providers), PWA manifest, Playw
 apps/desktop           Desktop host (Tauri providers in src/platform.ts)
 apps/desktop/src-tauri Tauri app crate (commands, scope, events) + native/ (Tauri-free logic, unit-tested)
 sidecar                .NET 10 JSON-RPC sidecar (ScriptDom, SqlClient) + MSTest project
-scripts                Fixture generator (spec §9.4)
+scripts                Windows setup script (setup-windows.ps1) and fixture generator (spec §9.4)
 docs                   Getting started and Features pages; docs/capture retakes their pictures
 ```
 
@@ -31,13 +31,30 @@ docs                   Getting started and Features pages; docs/capture retakes 
 
 | Tool | Version used | Needed for |
 |---|---|---|
-| Node.js | 22 | everything |
-| pnpm | 10 (`corepack enable`) | everything |
+| Node.js | 22+ | everything |
+| pnpm | 10 (`corepack enable` or `npm i -g pnpm@10`) | everything |
+| Visual Studio C++ Build Tools | 2022 (`VCTools` workload) | desktop on Windows (MSVC linker for Rust/Tauri) |
 | Rust | 1.97, MSVC target on Windows | desktop |
-| .NET SDK | 10.0 | sidecar |
+| .NET SDK | 10.0 | sidecar (optional for dev; desktop falls back to browser linters) |
 | PowerShell 7 (`pwsh`) | 7.6 | desktop Run and PS linting (falls back to `powershell.exe`) |
 | PSScriptAnalyzer | optional | desktop PS analyzer rules and formatting: `Install-Module PSScriptAnalyzer -Scope CurrentUser` |
-| WebView2 Runtime | Evergreen | desktop on Windows (the installer bootstraps it) |
+| WebView2 Runtime | Evergreen | desktop on Windows (preinstalled on Windows 11; the installer bootstraps it) |
+
+### Vanilla Windows PC setup
+
+On a fresh Windows 10/11 machine, run [`scripts/setup-windows.ps1`](scripts/setup-windows.ps1) from the repository root. It checks and installs missing prerequisites via `winget` (Node.js LTS, the pinned `pnpm` version, Visual Studio C++ Build Tools, Rustup + stable toolchain, WebView2, .NET 10 SDK, PowerShell 7, and `PSScriptAnalyzer`), refreshes `PATH` for the current session, runs `pnpm install` and `pnpm build:sidecar`, and warns if Tauri's dev port (`1420`) is already in use:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+Useful switches:
+- `-Launch` — start `pnpm tauri dev` (or `pnpm dev` with `-WebOnly`) when setup finishes
+- `-SkipSidecar` — skip the .NET 10 SDK and sidecar build (desktop falls back to browser linters)
+- `-SkipPowerShellTools` — skip PowerShell 7 (`pwsh`) and `PSScriptAnalyzer`
+- `-WebOnly` — install only Node.js, `pnpm`, and workspace JS dependencies
+
+The script is safe to re-run; tools that are already installed are detected and skipped. Open a new PowerShell window afterward if any newly installed tool is not yet on `PATH` in existing terminals.
 
 ## Commands
 
@@ -50,8 +67,8 @@ pnpm build                    # apps/web/dist (what Vercel serves; see vercel.js
 pnpm e2e                      # Playwright, Chromium
 
 # Desktop
-pnpm build:sidecar            # dotnet publish -> sidecar/publish (self-contained single file)
-pnpm tauri dev                # dev window; finds the sidecar in sidecar/publish
+pnpm build:sidecar            # dotnet publish -> sidecar/publish (self-contained single file; optional in dev)
+pnpm tauri dev                # dev window (Vite on http://localhost:1420); finds the sidecar in sidecar/publish
 pnpm --filter @scratchpad/desktop tauri:build   # NSIS + MSI installers, sidecar bundled as a resource
 
 # Tests
@@ -66,6 +83,26 @@ pnpm docs:images              # retakes docs/images from the web build (run pnpm
 ```
 
 The sidecar can also be pointed at explicitly with `SCRATCHPAD_SIDECAR=<path to Scratchpad.Sidecar.exe>`.
+
+### Troubleshooting (desktop)
+
+- **`pnpm` is not recognized:** Install `pnpm` 10 using one of the following, then open a new PowerShell window so `PATH` refreshes:
+  ```powershell
+  npm install -g pnpm@10
+  # or via Corepack (may require an elevated PowerShell):
+  corepack enable
+  corepack prepare pnpm@10.28.0 --activate
+  # or standalone via winget:
+  winget install -e --id pnpm.pnpm
+  ```
+- **`Error: Port 1420 is already in use` during `pnpm tauri dev`:** The desktop Vite dev server uses port `1420` with `strictPort: true` (Tauri's default dev port). Either inspect and stop the process holding port `1420`:
+  ```powershell
+  Get-NetTCPConnection -LocalPort 1420 -ErrorAction SilentlyContinue |
+    Select-Object LocalAddress, LocalPort, State, OwningProcess, @{n='Process';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}}
+  Stop-Process -Id <PID>
+  ```
+  or switch both `apps/desktop/vite.config.ts` (`server.port`) and `apps/desktop/src-tauri/tauri.conf.json` (`build.devUrl`) to another free port (for example, `1421`).
+- **Running without building the .NET sidecar:** `pnpm build:sidecar` is optional for local development; if `sidecar/publish` is missing, `pnpm tauri dev` still starts and falls back to the browser-side linters.
 
 ## Architecture notes
 
