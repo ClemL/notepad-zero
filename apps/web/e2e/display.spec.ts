@@ -19,14 +19,20 @@ test.beforeEach(async ({ page }) => {
   await ready(page);
 });
 
-test("the gear sets theme, density and text size at once, the editor follows, and Reset puts them back", async ({ page }) => {
+test("the gear sets theme, density, text size and button size at once, the editor follows, and Reset puts them back", async ({ page }) => {
   // System on a light device: the shared Light.
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   expect(await editorBg(page)).toBe("rgb(255, 255, 255)");
-  await page.getByRole("button", { name: "Display settings", exact: true }).click();
+  const gear = page.getByRole("button", { name: "Display settings", exact: true });
+  await expect(gear).toHaveAttribute("title", /button size/i);
+  await gear.click();
+  await expect(dialog(page).locator(".sp-display-legend")).toHaveText(["Theme", "Density", "Text size", "Button size", "This screen"]);
   const themes = dialog(page).getByRole("group", { name: "Theme" });
   await expect(themes.getByRole("button")).toHaveText(["System", "Light", "Dark", "OLED", "High contrast"]);
   await expect(themes.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");
+  const buttons = dialog(page).getByRole("group", { name: "Button size" });
+  await expect(buttons.getByRole("button")).toHaveText(["Auto", "Medium", "Small"]);
+  await expect(buttons.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
   for (const [name, id, colour] of [
     ["Dark", "dark", "rgb(16, 18, 22)"],
     ["OLED", "oled", "rgb(0, 0, 0)"],
@@ -40,9 +46,11 @@ test("the gear sets theme, density and text size at once, the editor follows, an
   await themes.getByRole("button", { name: "Dark", exact: true }).click();
   await dialog(page).getByRole("group", { name: "Density" }).getByRole("button", { name: "Compact" }).click();
   await dialog(page).getByRole("group", { name: "Text size" }).getByRole("button", { name: "130%" }).click();
+  await buttons.getByRole("button", { name: "Small" }).click();
   await expect(dialog(page)).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
   await expect(page.locator("html")).toHaveAttribute("data-text", "130");
+  await expect(page.locator("html")).toHaveAttribute("data-buttons", "small");
   // The editor's font follows Text size: 14px at 100%.
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector(".monaco-editor .view-lines")!).fontSize)).toBe("18px");
   await expect(dialog(page).getByTestId("screen-size")).toContainText("CSS pixels");
@@ -50,16 +58,43 @@ test("the gear sets theme, density and text size at once, the editor follows, an
   // Kept for the next start, and applied before settings.json has loaded.
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-buttons", "small");
   await ready(page);
   await expect(page.locator("html")).toHaveAttribute("data-text", "130");
+  await expect(page.locator("html")).toHaveAttribute("data-buttons", "small");
 
-  await page.getByRole("button", { name: "Display settings", exact: true }).click();
+  await gear.click();
   await dialog(page).getByRole("button", { name: "Reset display settings" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  for (const a of ["data-density", "data-text"]) await expect(page.locator("html")).not.toHaveAttribute(a, /.+/);
+  for (const a of ["data-density", "data-text", "data-buttons"]) await expect(page.locator("html")).not.toHaveAttribute(a, /.+/);
+  await expect(dialog(page).getByRole("group", { name: "Button size" }).getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
   await dialog(page).getByRole("button", { name: /^Keyboard shortcuts/ }).click();
   await expect(page.getByRole("dialog", { name: "Keyboard Shortcuts" })).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
+});
+
+test("Button size caps Cozy controls at 32px for Medium and shrinks controls to 24px for Small", async ({ page }) => {
+  await page.getByRole("button", { name: "Display settings", exact: true }).click();
+  const density = dialog(page).getByRole("group", { name: "Density" });
+  const buttons = dialog(page).getByRole("group", { name: "Button size" });
+  const closeBtn = dialog(page).getByRole("button", { name: "Close" });
+
+  await density.getByRole("button", { name: "Cozy" }).click();
+  const cozyAutoHeight = (await closeBtn.boundingBox())!.height;
+  expect(cozyAutoHeight).toBeGreaterThanOrEqual(36);
+
+  await buttons.getByRole("button", { name: "Medium" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-buttons", "medium");
+  const cozyMediumHeight = (await closeBtn.boundingBox())!.height;
+  expect(cozyMediumHeight).toBeLessThanOrEqual(32.5);
+  expect(cozyMediumHeight).toBeLessThan(cozyAutoHeight);
+
+  await buttons.getByRole("button", { name: "Small" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-buttons", "small");
+  const smallHeight = (await closeBtn.boundingBox())!.height;
+  expect(smallHeight).toBeGreaterThanOrEqual(24);
+  expect(smallHeight).toBeLessThanOrEqual(25);
+  expect(smallHeight).toBeLessThan(cozyMediumHeight);
 });
 
 test("System follows the device; the View menu and the palette reach Display settings", async ({ page }) => {

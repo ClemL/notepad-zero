@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const PORT = Number(process.env.PORT ?? 4173);
+const baseURL = `http://localhost:${PORT}`;
+const executablePath = process.env.CHROMIUM_PATH || undefined;
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 90_000,
@@ -7,15 +11,20 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL,
     trace: "off",
     viewport: { width: 1400, height: 850 },
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 850 } } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 850 }, launchOptions: { executablePath } },
+    },
+  ],
   webServer: {
-    command: "pnpm exec vite build && pnpm exec vite preview --port 4173 --strictPort",
-    url: "http://localhost:4173",
-    reuseExistingServer: true,
+    command: `pnpm exec vite build && pnpm exec vite preview --port ${PORT} --strictPort`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI && !process.env.PORT,
     timeout: 300_000,
   },
 });

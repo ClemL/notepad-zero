@@ -1,5 +1,5 @@
 import type { EncodingName, Eol, Shell } from "../providers";
-import { normalizeDisplay, type DensityId, type TextSizeId, type ThemeId } from "./display";
+import { DEFAULT_BUTTON_SIZE, normalizeDisplay, type ButtonSizeId, type DensityId, type TextSizeId, type ThemeId } from "./display";
 
 export type RuleLevel = "off" | "error" | "warning" | "info" | "hint";
 
@@ -16,6 +16,8 @@ export interface Settings {
   density: DensityId;
   /** "75" to "130": the interface's text and the editor's font, as a percentage of fontSize. */
   textSize: TextSizeId;
+  /** "auto", "medium" or "small": button and control height (32px cap for Medium, 24px min for Small). */
+  buttonSize: ButtonSizeId;
   fontFamily: string;
   fontSize: number;
   wordWrap: boolean;
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   density: "normal",
   textSize: "100",
+  buttonSize: DEFAULT_BUTTON_SIZE,
   // palette.css's --font-mono, spelled out: Monaco takes a font list, not a CSS variable.
   fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, "Liberation Mono", monospace',
   fontSize: 14,

@@ -330,3 +330,40 @@ mark { background: var(--mark); color: inherit; }
 .sp-display .sp-dialog-buttons { flex-wrap: wrap; }
 .sp-display kbd { margin-left: 6px; }
 .sp-grid-rename { flex: 1; min-width: 0; height: 22px; border: 2px solid var(--accent, #2f81f7); background: var(--input); color: var(--fg); padding: 0 4px; font: inherit; outline: none; }
+
+/* Cozy density and touch screens enlarge controls for easier targeting; Button size below overrides both. */
+[data-density="cozy"] :is(.sp-btn, .sp-menu-btn, .sp-icon-btn, .sp-toggle, .sp-input:not(.cell), .sp-select, .sp-panel-tabs button:not(.sp-icon-btn)) {
+  min-height: 36px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  :root :is(.sp-btn, .sp-menu-btn, .sp-icon-btn, .sp-toggle, .sp-input:not(.cell), .sp-select, .sp-panel-tabs button:not(.sp-icon-btn)) {
+    min-height: 44px;
+  }
+}
+
+/* Button size (Display settings -> Button size): Auto leaves density and pointer rules above alone. Medium caps
+   touch and Cozy targets to 32px without changing smaller mouse controls at Normal or Compact. Small brings buttons
+   and controls to 24px (WCAG 2.2 2.5.8 minimum) at any density or pointer. */
+@media (hover: none), (pointer: coarse) {
+  :root[data-buttons="medium"] :is(.sp-btn, .sp-menu-btn, .sp-icon-btn, .sp-toggle, .sp-input:not(.cell), .sp-select, .sp-panel-tabs button:not(.sp-icon-btn)) {
+    min-height: 32px;
+    padding-block: 4px;
+  }
+}
+
+:root[data-buttons="medium"][data-density="cozy"] :is(.sp-btn, .sp-menu-btn, .sp-icon-btn, .sp-toggle, .sp-input:not(.cell), .sp-select, .sp-panel-tabs button:not(.sp-icon-btn)) {
+  min-height: 32px;
+  padding-block: 4px;
+}
+
+:root[data-buttons="small"] :is(.sp-btn, .sp-menu-btn, .sp-icon-btn, .sp-toggle, .sp-input:not(.cell), .sp-select, .sp-panel-tabs button:not(.sp-icon-btn)) {
+  min-height: 24px;
+  height: auto;
+  padding-block: 2px;
+  line-height: 1.2;
+}
+
+:root[data-buttons="small"] .sp-menubar {
+  min-height: 24px;
+}
