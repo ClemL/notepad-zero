@@ -1,5 +1,5 @@
 import type { Command } from "./registry";
-import { DENSITIES, TEXT_SIZES, THEMES } from "../settings/display";
+import { BUTTON_SIZES, DENSITIES, TEXT_SIZES, THEMES } from "../settings/display";
 import type { EditorController } from "../editor/controller";
 import { LINE_OPS, type LineOp } from "../text/lineOps";
 import { CASE_OPS, type CaseOp } from "../text/caseOps";
@@ -133,6 +133,7 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     ...THEMES.map((t) => ({ id: `view.theme.${t.id}`, title: `Theme: ${t.label}`, category: "View", run: () => c.updateSettings({ theme: t.id }) })),
     ...TEXT_SIZES.map((z) => ({ id: `view.textSize.${z}`, title: `Text Size: ${z}%`, category: "View", run: () => c.updateSettings({ textSize: z }) })),
     ...DENSITIES.map((d) => ({ id: `view.density.${d.id}`, title: `Density: ${d.label}`, category: "View", run: () => c.updateSettings({ density: d.id }) })),
+    ...BUTTON_SIZES.map((b) => ({ id: `view.buttonSize.${b.id}`, title: `Button Size: ${b.label}`, category: "View", run: () => c.updateSettings({ buttonSize: b.id }) })),
     { id: "view.zoomIn", title: "Zoom In", category: "View", keys: ["ctrl+="], global: true, menu: { id: "view", group: 3, order: 1 }, run: () => c.updateSettings({ fontSize: Math.min(48, c.settings.fontSize + 1) }) },
     { id: "view.zoomOut", title: "Zoom Out", category: "View", keys: ["ctrl+-"], global: true, menu: { id: "view", group: 3, order: 2 }, run: () => c.updateSettings({ fontSize: Math.max(8, c.settings.fontSize - 1) }) },
     { id: "view.zoomReset", title: "Reset Zoom", category: "View", keys: ["ctrl+0"], global: true, menu: { id: "view", group: 3, order: 3 }, run: () => c.updateSettings({ fontSize: 14 }) },

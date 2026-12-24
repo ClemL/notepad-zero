@@ -50,6 +50,7 @@ export async function ready(page: Page): Promise<void> {
 export async function clearStorage(page: Page): Promise<void> {
   await page.goto("/");
   await page.evaluate(async () => {
+    localStorage.clear();
     const dbs = await indexedDB.databases();
     await Promise.all(dbs.map((d) => new Promise((r) => { const req = indexedDB.deleteDatabase(d.name!); req.onsuccess = req.onerror = req.onblocked = () => r(null); })));
     const root = await navigator.storage.getDirectory();

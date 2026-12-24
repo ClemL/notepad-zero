@@ -231,9 +231,9 @@ export class EditorController {
 
   private stopFollowingScheme: (() => void) | null = null;
 
-  /** Shows the theme, density and text size, and follows the device while the theme is System. */
+  /** Shows the theme, density, text size and button size, and follows the device while the theme is System. */
   private applyTheme(next: Settings): void {
-    const shown = applyDisplay({ theme: next.theme, density: next.density, textSize: next.textSize });
+    const shown = applyDisplay({ theme: next.theme, density: next.density, textSize: next.textSize, buttonSize: next.buttonSize });
     this.defineMonacoTheme(shown);
     this.store.setState({ shownTheme: shown });
     this.stopFollowingScheme?.();

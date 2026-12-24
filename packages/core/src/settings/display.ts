@@ -1,6 +1,6 @@
-// Display settings: the theme, density and text size every one of the owner's apps offers, with the same ids,
-// labels and order. They live in settings.json with the rest, which loads asynchronously (IndexedDB on the web,
-// a file on the desktop), so a copy is kept in localStorage and applied before the app first renders.
+// Display settings: the theme, density, text size and button size every one of the owner's apps offers, with the
+// same ids, labels and order. They live in settings.json with the rest, which loads asynchronously (IndexedDB on the
+// web, a file on the desktop), so a copy is kept in localStorage and applied before the app first renders.
 
 export const THEMES = [
   { id: "system", label: "System", tip: "Light or dark, following the device setting" },
@@ -15,20 +15,28 @@ export const DENSITIES = [
   { id: "cozy", label: "Cozy" },
 ] as const;
 export const TEXT_SIZES = ["75", "90", "100", "115", "130"] as const;
+export const BUTTON_SIZES = [
+  { id: "auto", label: "Auto", tip: "Set by density and the screen: 44px tall on a touch screen" },
+  { id: "medium", label: "Medium", tip: "No taller than about 32px, even on a touch screen or at Cozy" },
+  { id: "small", label: "Small", tip: "About 24px tall, the smallest target the accessibility guidelines allow" },
+] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];
 export type ShownTheme = Exclude<ThemeId, "system">;
 export type DensityId = (typeof DENSITIES)[number]["id"];
 export type TextSizeId = (typeof TEXT_SIZES)[number];
+export type ButtonSizeId = (typeof BUTTON_SIZES)[number]["id"];
 
 export const DEFAULT_THEME: ThemeId = "system";
 export const DEFAULT_DENSITY: DensityId = "normal";
 export const DEFAULT_TEXT_SIZE: TextSizeId = "100";
+export const DEFAULT_BUTTON_SIZE: ButtonSizeId = "auto";
 
 export interface Display {
   theme: ThemeId;
   density: DensityId;
   textSize: TextSizeId;
+  buttonSize: ButtonSizeId;
 }
 
 const KEY = "scratchpad:display";
@@ -43,6 +51,7 @@ export function normalizeDisplay(v: Partial<Record<keyof Display, unknown>> | nu
     theme: pick(v?.theme, THEMES.map((t) => t.id), DEFAULT_THEME),
     density: pick(v?.density, DENSITIES.map((d) => d.id), DEFAULT_DENSITY),
     textSize: pick(v?.textSize, TEXT_SIZES, DEFAULT_TEXT_SIZE),
+    buttonSize: pick(v?.buttonSize, BUTTON_SIZES.map((b) => b.id), DEFAULT_BUTTON_SIZE),
   };
 }
 
@@ -60,7 +69,7 @@ function prefersDark(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
 }
 
-/** Sets data-theme (always the shown one, so CSS needs no media query), data-density and data-text. */
+/** Sets data-theme (always the shown one, so CSS needs no media query), data-density, data-text and data-buttons. */
 export function applyDisplay(d: Display): ShownTheme {
   const shown = shownTheme(d.theme, prefersDark());
   if (typeof document === "undefined") return shown;
@@ -70,6 +79,8 @@ export function applyDisplay(d: Display): ShownTheme {
   else root.dataset.density = d.density;
   if (d.textSize === DEFAULT_TEXT_SIZE) delete root.dataset.text;
   else root.dataset.text = d.textSize;
+  if (d.buttonSize === DEFAULT_BUTTON_SIZE) delete root.dataset.buttons;
+  else root.dataset.buttons = d.buttonSize;
   try {
     localStorage.setItem(KEY, JSON.stringify(d));
   } catch {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp, useController } from "./hooks";
 import { formatKeys } from "../commands/keys";
-import { DEFAULT_DENSITY, DEFAULT_TEXT_SIZE, DEFAULT_THEME, DENSITIES, TEXT_SIZES, THEMES } from "../settings/display";
+import { BUTTON_SIZES, DEFAULT_BUTTON_SIZE, DEFAULT_DENSITY, DEFAULT_TEXT_SIZE, DEFAULT_THEME, DENSITIES, TEXT_SIZES, THEMES } from "../settings/display";
 
 function screenText(): string {
   const dpr = Math.round(window.devicePixelRatio * 100) / 100;
@@ -16,7 +16,7 @@ export function DisplaySettingsButton() {
       className="sp-menu-btn sp-gear"
       aria-label="Display settings"
       aria-haspopup="dialog"
-      title="Theme, density, text size, this screen and the keyboard shortcuts"
+      title="Theme, density, text size, button size, this screen and the keyboard shortcuts"
       onClick={() => c.store.setState({ displayOpen: true })}
     >
       <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -38,8 +38,8 @@ export function DisplaySettingsDialog() {
 }
 
 /**
- * Display settings, in the order the owner's other apps use: Theme, Density, Text size, This screen, Keyboard
- * shortcuts, Reset. A choice applies at once, is saved in settings.json, and leaves the dialog open.
+ * Display settings, in the order the owner's other apps use: Theme, Density, Text size, Button size, This screen,
+ * Keyboard shortcuts, Reset. A choice applies at once, is saved in settings.json, and leaves the dialog open.
  */
 function DisplaySettingsView() {
   const c = useController();
@@ -84,6 +84,7 @@ function DisplaySettingsView() {
         {group("Theme", THEMES, settings.theme, (theme) => c.updateSettings({ theme }), first)}
         {group("Density", DENSITIES, settings.density, (density) => c.updateSettings({ density }))}
         {group("Text size", TEXT_SIZES.map((t) => ({ id: t, label: `${t}%` })), settings.textSize, (textSize) => c.updateSettings({ textSize }))}
+        {group("Button size", BUTTON_SIZES, settings.buttonSize, (buttonSize) => c.updateSettings({ buttonSize }))}
         <div className="sp-display-group">
           <div className="sp-display-legend">This screen</div>
           <p className="muted small" data-testid="screen-size">{screen}</p>
@@ -96,7 +97,7 @@ function DisplaySettingsView() {
           >
             Keyboard shortcuts…{help.length > 0 && <kbd>{formatKeys(help)}</kbd>}
           </button>
-          <button className="sp-btn" onClick={() => c.updateSettings({ theme: DEFAULT_THEME, density: DEFAULT_DENSITY, textSize: DEFAULT_TEXT_SIZE })}>
+          <button className="sp-btn" onClick={() => c.updateSettings({ theme: DEFAULT_THEME, density: DEFAULT_DENSITY, textSize: DEFAULT_TEXT_SIZE, buttonSize: DEFAULT_BUTTON_SIZE })}>
             Reset display settings
           </button>
           <button className="sp-btn primary" onClick={close}>Close</button>
