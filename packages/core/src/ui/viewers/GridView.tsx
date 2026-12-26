@@ -4,6 +4,7 @@ import { GridClient } from "../../grid/client";
 import type { Cell, CellInfo, ColumnStats, EditResult, LoadRequest, LoadResult } from "../../grid/protocol";
 import { useApp, useController } from "../hooks";
 import type { Tab } from "../../session/store";
+import { shownLayout } from "../../settings/layout";
 import { sniffDelimiter } from "@scratchpad/lint-web";
 
 const ROW_H = 24;
@@ -24,6 +25,8 @@ export interface DataGridProps {
   footer?: React.ReactNode;
   /** CSV write-back: present when cells may be edited. */
   edit?: GridEditing;
+  /** Shows the selected column's total, average and empty cells under the grid. */
+  summary?: boolean;
 }
 
 export interface GridEditing {
@@ -42,7 +45,7 @@ type Editing = { r: number; c: number; value: string; original: string };
  * Virtualized grid over a GridClient (worker-held data): sort, per-column filter, quick filter, resize,
  * range selection, copy as TSV (Excel-friendly), export view as CSV, column stats on header click.
  */
-export function DataGrid({ client, info, generation, onCellInfo, onDrill, exportName, toolbar, footer, edit }: DataGridProps) {
+export function DataGrid({ client, info, generation, onCellInfo, onDrill, exportName, toolbar, footer, edit, summary }: DataGridProps) {
   const c = useController();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [rowCount, setRowCount] = useState(info.rowCount);
@@ -125,6 +128,15 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
     }
     return undefined;
   }, [client, viewGen]);
+  const summaryCol = summary && sel ? sel.c1 : -1;
+  const [columnSummary, setColumnSummary] = useState<ColumnStats | null>(null);
+  useEffect(() => {
+    if (summaryCol < 0) { setColumnSummary(null); return; }
+    let cancelled = false;
+    void client.stats(summaryCol).then((s) => { if (!cancelled) setColumnSummary(s); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [client, summaryCol, viewGen]);
+
   const viewGenRef = useRef(viewGen);
   viewGenRef.current = viewGen;
 
@@ -438,6 +450,15 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
           <ol>{stats.data.top.map((t) => <li key={t.value}><span className="mono">{t.value.slice(0, 60)}</span> <span className="muted">({t.count.toLocaleString()})</span></li>)}</ol>
         </div>
       )}
+      {sel && columnSummary && (
+        <dl className="sp-grid-summary" aria-label="Selected column">
+          <div><dt>Selected</dt><dd className="name">{columnSummary.column}, row {(sel.r1 + 1).toLocaleString()}</dd></div>
+          {columnSummary.sum !== undefined && <div><dt>Column total</dt><dd>{columnSummary.sum.toLocaleString(undefined, { maximumFractionDigits: 4 })}</dd></div>}
+          {columnSummary.mean !== undefined && <div><dt>Average</dt><dd>{columnSummary.mean.toLocaleString(undefined, { maximumFractionDigits: 2 })}</dd></div>}
+          <div><dt>Distinct</dt><dd>{columnSummary.distinct.toLocaleString()}</dd></div>
+          <div><dt>Empty</dt><dd>{columnSummary.nulls.toLocaleString()}</dd></div>
+        </dl>
+      )}
       <div className="sp-grid-footer">
         <span>{rowCount.toLocaleString()} of {info.totalRows.toLocaleString()} rows · {columns.length} columns</span>
         {sel && <span className="muted">Selected {(Math.abs(sel.r1 - sel.r0) + 1).toLocaleString()} × {Math.abs(sel.c1 - sel.c0) + 1}</span>}
@@ -523,6 +544,15 @@ export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, text, optsKey, externalTick]);
 
+  const both = tab.kind === "text" && tab.viewMode === "split";
+  const summary = useApp((s) => shownLayout(s) === "data");
+  // Closing the grid, or showing it alone, leaves no mark behind in the text.
+  useEffect(() => { if (both) return () => c.markSource(tab.id, null); }, [c, tab.id, both]);
+  const onCellInfo = (ci: CellInfo | null) => {
+    if (kind === "json") setCell(ci);
+    if (both) c.markSource(tab.id, ci?.lines);
+  };
+
   const reloadGrid = (why: string) => { synced.current = -1; c.toast(why); setReloadTick((t) => t + 1); };
   const canEdit = kind === "csv" && tab.kind === "text" && !tab.readOnly && !tab.tail && !!info?.editable;
   const edit: GridEditing | undefined = canEdit ? {
@@ -570,7 +600,8 @@ export function GridView({ tab, text, kind }: { tab: Tab; text: string; kind: "c
       info={info}
       generation={gen}
       exportName={tab.fileRef?.name ?? tab.title}
-      onCellInfo={kind === "json" ? setCell : undefined}
+      onCellInfo={kind === "json" || both ? onCellInfo : undefined}
+      summary={summary}
       onDrill={kind === "json" ? (ci) => setPath(ci.pathParts) : undefined}
       toolbar={<>{toolbar}{busy && <span className="muted">Parsing…</span>}</>}
       edit={edit}

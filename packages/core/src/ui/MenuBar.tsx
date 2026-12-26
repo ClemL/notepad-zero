@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useApp, useController, useCommandsVersion } from "./hooks";
 import type { Command, MenuId } from "../commands/registry";
 import { formatKey, formatKeys } from "../commands/keys";
 import { DisplaySettingsButton } from "./DisplaySettings";
+import { Icon } from "./layouts/Icon";
 
 /**
  * Alt plus the letter opens the menu. New, Compare and Word Wrap keep Alt+N, D and Z, and the editor's find keeps
@@ -36,10 +37,14 @@ function keepOnScreen(menu: HTMLElement | null) {
   if (over > 0) menu.style.marginLeft = `${-Math.ceil(over)}px`;
 }
 
-export function MenuBar() {
+/**
+ * The menus in a row, or behind one button when `slim`: the layouts without a menu bar put their own controls
+ * (`children`) between that button and the search box.
+ */
+export function MenuBar({ slim = false, children }: { slim?: boolean; children?: ReactNode }) {
   const c = useController();
   useCommandsVersion();
-  const suspended = useApp((s) => s.dialogs.length > 0 || !!s.quickPick || s.shortcutsOpen || s.displayOpen);
+  const suspended = useApp((s) => s.dialogs.length > 0 || !!s.quickPick || s.shortcutsOpen || s.displayOpen || s.filesOpen);
   const [open, setOpen] = useState<{ menu: MenuId; item: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const cmds = c.commands.all().filter((x) => x.menu);
@@ -102,50 +107,78 @@ export function MenuBar() {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
+  const head = (m: (typeof MENUS)[number]) => {
+    const isOpen = open?.menu === m.id;
+    return (
+      <button
+        key={m.id}
+        className={isOpen ? "sp-menu-btn open" : "sp-menu-btn"}
+        onMouseDown={(e) => { e.preventDefault(); setOpen(isOpen && !slim ? null : { menu: m.id, item: 0 }); }}
+        // A press by keyboard or screen reader has no mousedown before it.
+        onClick={(e) => { if (e.detail === 0) setOpen({ menu: m.id, item: 0 }); }}
+        onMouseEnter={() => { if (open && !isOpen && !slim) setOpen({ menu: m.id, item: 0 }); }}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-keyshortcuts={`Alt+${m.letter.toUpperCase()}`}
+      >
+        <Underlined label={m.label} letter={m.letter} />
+      </button>
+    );
+  };
+
+  const dropdown = (m: (typeof MENUS)[number]) => {
+    const items = itemsOf(m.id);
+    return (
+      <div className="sp-menu-dropdown" role="menu" aria-label={m.label} ref={slim ? undefined : keepOnScreen}>
+        {items.map((it, i) => {
+          const sep = i > 0 && (items[i - 1].menu!.group ?? 0) !== (it.menu!.group ?? 0);
+          const keys = c.commands.shortcutsFor(it.id)[0];
+          return (
+            <div key={it.id}>
+              {sep && <div className="sp-menu-sep" />}
+              <button
+                className={i === open?.item ? "sp-menu-item active" : "sp-menu-item"}
+                role="menuitem"
+                onMouseMove={() => { if (i !== open?.item) setOpen({ menu: m.id, item: i }); }}
+                onClick={() => run(it.id)}
+              >
+                <span>{it.title}</span>
+                {keys && <kbd>{formatKey(keys)}</kbd>}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const opened = menus.find((m) => m.id === open?.menu);
   return (
-    <div className="sp-menubar" ref={ref} role="menubar">
-      {menus.map((m) => {
-        const isOpen = open?.menu === m.id;
-        const items = isOpen ? itemsOf(m.id) : [];
-        return (
-          <div key={m.id} className="sp-menu">
-            <button
-              className={isOpen ? "sp-menu-btn open" : "sp-menu-btn"}
-              onMouseDown={(e) => { e.preventDefault(); setOpen(isOpen ? null : { menu: m.id, item: 0 }); }}
-              // A press by keyboard or screen reader has no mousedown before it.
-              onClick={(e) => { if (e.detail === 0) setOpen({ menu: m.id, item: 0 }); }}
-              onMouseEnter={() => { if (open && !isOpen) setOpen({ menu: m.id, item: 0 }); }}
-              aria-haspopup="menu"
-              aria-expanded={isOpen}
-              aria-keyshortcuts={`Alt+${m.letter.toUpperCase()}`}
-            >
-              <Underlined label={m.label} letter={m.letter} />
-            </button>
-            {isOpen && (
-              <div className="sp-menu-dropdown" role="menu" aria-label={m.label} ref={keepOnScreen}>
-                {items.map((it, i) => {
-                  const sep = i > 0 && (items[i - 1].menu!.group ?? 0) !== (it.menu!.group ?? 0);
-                  const keys = c.commands.shortcutsFor(it.id)[0];
-                  return (
-                    <div key={it.id}>
-                      {sep && <div className="sp-menu-sep" />}
-                      <button
-                        className={i === open.item ? "sp-menu-item active" : "sp-menu-item"}
-                        role="menuitem"
-                        onMouseMove={() => { if (i !== open.item) setOpen({ menu: m.id, item: i }); }}
-                        onClick={() => run(it.id)}
-                      >
-                        <span>{it.title}</span>
-                        {keys && <kbd>{formatKey(keys)}</kbd>}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      })}
+    <div className={slim ? "sp-menubar slim" : "sp-menubar"} ref={ref} role={slim ? undefined : "menubar"}>
+      {slim ? (
+        <>
+          <button
+            className={open ? "sp-menu-btn sp-tool open" : "sp-menu-btn sp-tool"}
+            aria-label="Menu"
+            aria-haspopup="menu"
+            aria-expanded={!!open}
+            title="Menu (Alt and a menu's letter, such as Alt+F for File)"
+            onMouseDown={(e) => { e.preventDefault(); setOpen(open ? null : { menu: menus[0].id, item: 0 }); }}
+            onClick={(e) => { if (e.detail === 0) setOpen(open ? null : { menu: menus[0].id, item: 0 }); }}
+          >
+            <Icon name="menu" />
+          </button>
+          {opened && (
+            <div className="sp-menu-panel">
+              <div className="sp-menu-heads">{menus.map(head)}</div>
+              {dropdown(opened)}
+            </div>
+          )}
+          {children}
+        </>
+      ) : (
+        menus.map((m) => <div key={m.id} className="sp-menu">{head(m)}{opened === m && dropdown(m)}</div>)
+      )}
       <button
         type="button"
         className="omnibox"

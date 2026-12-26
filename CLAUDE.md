@@ -66,6 +66,9 @@ README's "Repository layout" and "Architecture notes" cover the full structure.
   reads those computed CSS variables into Monaco.
 * **The look and menus follow md-notebook**: `packages/core/src/looks.css` (Terminal, Paper, Fluent) and `chrome.css` are
   shared with the owner's other apps, and every dialog calls `useBackToClose` (`.claude/rules/shared-files.md`).
+* **Layouts** (`layout`, `markdownLayout`, `smallLayout` in `settings.json`): `packages/core/src/settings/layout.ts` decides
+  what is shown and `ui/layouts/` draws it. `EditorArea` keeps its place in `App.tsx` in every layout, since remounting it
+  rebuilds Monaco. Use `shownViewMode()` for display, not `tab.viewMode`: Folded shows Both as text.
 * **Commands and shortcuts live in `packages/core/src/commands/builtin.ts`.** Every new setting or action gets a
   command there so the command palette (`Ctrl+Shift+P`, and `Ctrl+K` or `/` outside the editor) can reach it. `F1` opens the Keyboard Shortcuts dialog
   (matching the owner's other apps, not VS Code's palette), and `?` does outside the editor; `Ctrl+Shift+V` toggles preview. Menus open with `Alt` and

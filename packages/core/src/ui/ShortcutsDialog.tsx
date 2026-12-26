@@ -15,8 +15,6 @@ const PAGE_ROWS: ShortcutRow[] = [
 
 /** Keys the editor answers to that no command or menu item names. */
 const EDITOR_ROWS: ShortcutRow[] = [
-  { label: "Undo", keys: formatKeys(["ctrl+z"]) },
-  { label: "Redo", keys: formatKeys(["ctrl+y", "ctrl+shift+z"]) },
   { label: "Add a cursor above or below", keys: formatKeys(["ctrl+alt+arrowup", "ctrl+alt+arrowdown"]) },
   { label: "Close a menu, dialog or the find box", keys: formatKeys(["escape"]) },
 ];

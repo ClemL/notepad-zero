@@ -376,6 +376,80 @@ mark { background: var(--mark); color: inherit; }
 .sp-display kbd { margin-left: 6px; }
 .sp-grid-rename { flex: 1; min-width: 0; height: 22px; border: 2px solid var(--accent, #2f81f7); background: var(--input); color: var(--fg); padding: 0 4px; font: inherit; outline: none; }
 
+/* Layouts (ui/layouts). Tabs is the rules above; the others share one slim bar with the menus behind a button. */
+.sp-svg { flex: none; }
+.sp-menubar.slim { position: relative; flex-wrap: nowrap; align-items: center; gap: 2px; min-height: calc(36px * var(--text-scale)); padding: 0 calc(4px * var(--density)); }
+[data-header="compact"] .sp-menubar.slim { min-height: calc(28px * var(--text-scale)); }
+.sp-menubar.slim > .omnibox { flex: 0 0 auto; margin: 0; border-color: transparent; background: none; cursor: pointer; }
+.sp-menubar.slim .omnibox :is(.omnibox-text, kbd) { display: none; }
+.sp-tool { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 30px; min-height: 28px; color: var(--fg); }
+.sp-menu-panel { position: absolute; z-index: 50; left: 4px; top: 100%; display: flex; flex-direction: column; width: min(460px, calc(100vw - 8px)); max-height: 80vh; background: var(--bg2); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.sp-menu-heads { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.sp-menu-panel .sp-menu-dropdown { position: static; min-width: 0; min-height: 0; max-height: none; border: 0; box-shadow: none; }
+.sp-switch { display: inline-flex; flex: none; }
+.sp-switch .sp-btn { background: var(--bg); border-right-width: 0; }
+.sp-switch .sp-btn:first-child { border-radius: 4px 0 0 4px; }
+.sp-switch .sp-btn:last-child { border-right-width: 1px; border-radius: 0 4px 4px 0; }
+.sp-switch .sp-btn[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Text and grid */
+.slim > .sp-tabbar { flex: 1 1 0; min-width: 0; align-self: stretch; border-bottom: 0; }
+.sp-source-line { background: var(--sel); }
+.sp-source-bar { width: 3px !important; background: var(--accent); }
+.sp-grid-summary { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0; padding: calc(8px * var(--density)) calc(12px * var(--density)); background: var(--bg); border-top: 1px solid var(--border); font-size: calc(12px * var(--text-scale)); }
+.sp-grid-summary dt { color: var(--muted); }
+.sp-grid-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sp-grid-summary dd.name { font-weight: 600; }
+
+/* Document list, and the same rows in Folded's sheet */
+.sp-filelist { position: relative; z-index: 6; display: flex; flex: none; flex-direction: column; width: calc(230px + 30px * var(--text-scale)); background: var(--bg2); border-right: 1px solid var(--border); }
+.sp-filelist .sp-menubar { border-bottom: 0; }
+.sp-filelist-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.sp-filelist-filter { padding: calc(4px * var(--density)) calc(8px * var(--density)); }
+.sp-filelist-foot { display: flex; padding: calc(8px * var(--density)); border-top: 1px solid var(--border); }
+.sp-filelist-foot .sp-btn { flex: 1; }
+.sp-files-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.sp-files { list-style: none; margin: 0; padding: 0 calc(6px * var(--density)); }
+.sp-files-head { margin: calc(10px * var(--density)) calc(14px * var(--density)) calc(4px * var(--density)); font-size: calc(12px * var(--text-scale)); color: var(--muted); }
+.sp-file { display: flex; align-items: center; border-radius: 6px; }
+.sp-file:hover { background: var(--hover); }
+.sp-file.active { background: var(--sel); }
+.sp-file-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: calc(7px * var(--density)) calc(8px * var(--density)); background: none; border: 0; text-align: left; cursor: pointer; }
+.sp-file-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.sp-file-name, .sp-file-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-file.active .sp-file-name { font-weight: 600; }
+.sp-file-line { font-size: calc(12px * var(--text-scale)); color: var(--muted); }
+.sp-file-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+/* The close button shows when it can be used, and always where there is no pointer to hover with. */
+@media (hover: hover) {
+  .sp-file:not(:hover, :focus-within) .sp-file-close { opacity: 0; }
+}
+.sp-dochead { display: flex; align-items: center; gap: 10px; min-height: calc(40px * var(--text-scale)); padding: calc(4px * var(--density)) calc(12px * var(--density)); border-bottom: 1px solid var(--border); }
+.sp-dochead h1 { min-width: 0; margin: 0; overflow: hidden; font-size: calc(14px * var(--text-scale)); text-overflow: ellipsis; white-space: nowrap; }
+.sp-dochead .muted { white-space: nowrap; }
+
+/* Write and read */
+.sp-mdbar { display: flex; align-items: center; gap: 2px; padding: calc(4px * var(--density)) calc(8px * var(--density)); overflow-x: auto; background: var(--bg2); border-top: 1px solid var(--border); }
+.sp-mdbar .sp-tool { padding-inline: calc(9px * var(--density)); background: none; border-color: transparent; }
+.sp-mdbar .sp-tool:hover { background: var(--bg4); }
+/* Beside another column, or unfolded, each icon stands over its name as on a phone's own bars. */
+@media (max-width: 1000px) {
+  .sp-mdbar .sp-tool { flex: 1; flex-direction: column; gap: 2px; min-width: 0; font-size: calc(12px * var(--text-scale)); }
+  .sp-mdbar > .sp-status-spacer { display: none; }
+}
+
+/* Folded */
+.sp-folded-file { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 0 calc(6px * var(--density)); }
+.sp-folded-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sp-keyrow { display: flex; gap: 6px; padding: 6px; background: var(--bg2); border-top: 1px solid var(--border); }
+.sp-keyrow .sp-btn { flex: 1; min-width: 0; min-height: 36px; padding: 0; border-radius: 6px; background: var(--bg); }
+[data-layout="folded"] .sp-sidebar { position: absolute; z-index: 20; inset: 0 auto 0 0; width: min(320px, 85%); resize: none; box-shadow: 0 0 18px rgba(0,0,0,.35); }
+[data-layout="folded"] .sp-main { position: relative; }
+.sp-overlay-sheet { align-items: flex-end; padding: 0; }
+.sp-sheet { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 70%; padding-bottom: 8px; background: var(--bg2); border: 1px solid var(--border); border-bottom: 0; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 32px rgba(0,0,0,.35); }
+.sp-sheet-head { display: flex; align-items: center; gap: 8px; padding: calc(10px * var(--density)) calc(14px * var(--density)); }
+.sp-sheet-head h2 { flex: 1; margin: 0; font-size: calc(15px * var(--text-scale)); }
+
 /* Cozy density and touch screens enlarge controls for easier targeting; Button size below overrides both. */
 [data-density="cozy"] :is(.sp-btn, .sp-menu-btn, .sp-icon-btn, .sp-toggle, .sp-input:not(.cell), .sp-select, .sp-panel-tabs button:not(.sp-icon-btn)) {
   min-height: 36px;

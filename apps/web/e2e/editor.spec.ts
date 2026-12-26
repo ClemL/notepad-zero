@@ -94,6 +94,10 @@ test("T-SQL and PowerShell lint diagnostics appear in Problems", async ({ page }
 
 test("Markdown preview renders GFM, sanitizes HTML, and links work items", async ({ page }) => {
   await sp(page).eval(`c.newUntitled('# Title\\n\\n- [x] done\\n\\nSee AB#2242 and #17.\\n\\n<script>window.__pwned=1</script><img src=x onerror="window.__pwned=2">\\n\\n| a | b |\\n|---|---|\\n| 1 | 2 |', 'markdown')`);
+  // Markdown opens as Both; the shortcut goes on to the text alone, then the page alone.
+  await expect(page.locator(".sp-markdown h1")).toHaveText("Title");
+  await page.keyboard.press("Control+Shift+V");
+  await expect(page.locator(".sp-markdown")).toHaveCount(0);
   await page.keyboard.press("Control+Shift+V");
   const md = page.locator(".sp-markdown");
   await expect(md.locator("h1")).toHaveText("Title");

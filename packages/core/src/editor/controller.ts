@@ -23,6 +23,8 @@ import type { LineOp } from "../grid/csvEdit";
 import { detectLanguage, hasPreview, LANGUAGE_LABELS } from "../text/language";
 import { LintService } from "../lint/service";
 import { findMatches, replaceAllInText, InvalidPatternError } from "../search/replaceEngine";
+import { TABLE_SNIPPET, toggleTaskLine } from "../text/markdownOps";
+import { opensInBoth, shownLayout, shownViewMode } from "../settings/layout";
 import { MacroRecorder } from "./macro";
 import { BookmarkManager } from "./bookmarks";
 
@@ -229,6 +231,12 @@ export class EditorController {
     if (prev.sessionSaveIntervalSec !== next.sessionSaveIntervalSec) this.restartSessionTimer();
     if (prev.tail.intervalMs !== next.tail.intervalMs) for (const [id, st] of this.tails) { clearInterval(st.timer); st.timer = this.tailTimer(id); }
     if (JSON.stringify(prev.lint) !== JSON.stringify(next.lint) || prev.jsonAllowComments !== next.jsonAllowComments) this.lint.relintAll();
+    if (prev.layout !== next.layout || prev.markdownLayout !== next.markdownLayout) {
+      // Files already open follow the new choice, unless they show their rendering alone.
+      for (const t of this.state.tabs) {
+        if (t.kind === "text" && !t.isSettings && t.viewMode === "edit" && opensInBoth(t.language, next) && !opensInBoth(t.language, prev)) updateTab(this.store, t.id, { viewMode: "split" });
+      }
+    }
     if (persist) void this.platform.settings.save(next);
   }
 
@@ -376,7 +384,7 @@ export class EditorController {
       eol: init.eol ?? this.settings.defaultEol,
       dirty: !!init.dirty,
       untitledIndex: init.untitledIndex,
-      viewMode: init.viewMode ?? "edit",
+      viewMode: init.viewMode ?? (!init.isSettings && opensInBoth(language, this.settings) ? "split" : "edit"),
       readOnly: init.readOnly,
       isSettings: init.isSettings,
       sizeBytes: init.sizeBytes,
@@ -1054,8 +1062,9 @@ export class EditorController {
   cycleViewMode(): void {
     const tab = this.activeTab;
     if (!tab) return;
-    const order: ViewMode[] = tab.kind === "large" ? ["edit", "preview"] : ["edit", "preview", "split"];
-    this.setViewMode(order[(order.indexOf(tab.viewMode) + 1) % order.length]);
+    const folded = shownLayout(this.state) === "folded";
+    const order: ViewMode[] = tab.kind === "large" || folded ? ["edit", "preview"] : ["edit", "preview", "split"];
+    this.setViewMode(order[(order.indexOf(shownViewMode(tab, folded)) + 1) % order.length]);
   }
 
   // ---------------------------------------------------------------- editing helpers
@@ -1099,6 +1108,93 @@ export class EditorController {
     ed.pushUndoStop();
     ed.executeEdits("scratchpad", edits);
     ed.pushUndoStop();
+  }
+
+  /** The editor, when it holds text the user may change; a rendering shown alone gives way to the text first. */
+  private writableEditor(): Monaco.editor.IStandaloneCodeEditor | undefined {
+    const id = this.focusedTabId;
+    const tab = this.getTab(id);
+    if (!id || !tab || tab.readOnly) return undefined;
+    if (tab.viewMode === "preview") this.setViewMode("edit", id);
+    const ed = this.activeEditor;
+    return ed && ed.getModel() === this.models.get(id) ? ed : undefined;
+  }
+
+  /** Replaces each selection with `text`, leaving the cursor `back` characters before its end. */
+  insertText(text: string, back = 0): void {
+    const ed = this.writableEditor();
+    const selections = ed?.getSelections();
+    if (!ed || !selections) return;
+    ed.pushUndoStop();
+    ed.executeEdits("scratchpad", selections.map((range) => ({ range, text, forceMoveMarkers: true })));
+    ed.pushUndoStop();
+    if (back) ed.setSelections(ed.getSelections()!.map((s) => { const at = s.positionColumn - back; return new this.monaco.Selection(s.positionLineNumber, at, s.positionLineNumber, at); }));
+    ed.focus();
+  }
+
+  /** Markdown toolbar › Task: every selected line. */
+  toggleTask(): void {
+    const ed = this.writableEditor();
+    const model = ed?.getModel();
+    const sel = ed?.getSelection();
+    if (!ed || !model || !sel) return;
+    // A selection that ends at the start of a line does not include that line.
+    const last = sel.endLineNumber > sel.startLineNumber && sel.endColumn === 1 ? sel.endLineNumber - 1 : sel.endLineNumber;
+    const edits: Monaco.editor.IIdentifiedSingleEditOperation[] = [];
+    for (let l = sel.startLineNumber; l <= last; l++) {
+      const line = model.getLineContent(l);
+      if (last > sel.startLineNumber && !line.trim()) continue;
+      edits.push({ range: new this.monaco.Range(l, 1, l, line.length + 1), text: toggleTaskLine(line), forceMoveMarkers: true });
+    }
+    ed.pushUndoStop();
+    ed.executeEdits("scratchpad", edits);
+    ed.pushUndoStop();
+    if (sel.isEmpty()) ed.setPosition({ lineNumber: sel.startLineNumber, column: model.getLineMaxColumn(sel.startLineNumber) });
+    ed.focus();
+  }
+
+  /** Markdown toolbar › Table: below the cursor's line, with the first heading selected to type over. */
+  insertTable(): void {
+    const ed = this.writableEditor();
+    const model = ed?.getModel();
+    const pos = ed?.getPosition();
+    if (!ed || !model || !pos) return;
+    const end = model.getLineMaxColumn(pos.lineNumber);
+    // Without a blank line before it, Markdown reads the table as part of the paragraph.
+    const gap = model.getLineContent(pos.lineNumber).trim() ? "\n\n" : "";
+    ed.pushUndoStop();
+    ed.executeEdits("scratchpad", [{ range: new this.monaco.Range(pos.lineNumber, end, pos.lineNumber, end), text: `${gap}${TABLE_SNIPPET}\n`, forceMoveMarkers: true }]);
+    ed.pushUndoStop();
+    const line = pos.lineNumber + gap.length;
+    const at = model.getLineContent(line).indexOf("Column 1") + 1;
+    if (at > 0) ed.setSelection(new this.monaco.Selection(line, at, line, at + "Column 1".length));
+    ed.revealLineInCenterIfOutsideViewport(line);
+    ed.focus();
+  }
+
+  /** The selection, or all of the file when nothing is selected. */
+  async copyAll(): Promise<void> {
+    const id = this.focusedTabId;
+    if (!id) return;
+    const ed = this.activeEditor;
+    const sel = ed?.getModel() === this.models.get(id) ? ed?.getSelection() : null;
+    const part = sel && !sel.isEmpty() ? ed!.getModel()!.getValueInRange(sel) : null;
+    await navigator.clipboard.writeText(part ?? this.getText(id));
+    this.toast(part === null ? "Copied the whole file." : "Copied the selection.", "success");
+  }
+
+  private sourceMark: Monaco.editor.IEditorDecorationsCollection | null = null;
+
+  /** Marks the lines a grid cell comes from in the text beside it; null clears the mark. */
+  markSource(tabId: string, lines: { from: number; to: number } | null | undefined): void {
+    this.sourceMark?.clear();
+    this.sourceMark = null;
+    const ed = this.editors.get("left");
+    if (!lines || !ed || ed.getModel() !== this.models.get(tabId)) return;
+    this.sourceMark = ed.createDecorationsCollection([
+      { range: new this.monaco.Range(lines.from, 1, lines.to, 1), options: { isWholeLine: true, className: "sp-source-line", linesDecorationsClassName: "sp-source-bar" } },
+    ]);
+    ed.revealLineInCenterIfOutsideViewport(lines.from);
   }
 
   triggerEditorAction(actionId: string): void {

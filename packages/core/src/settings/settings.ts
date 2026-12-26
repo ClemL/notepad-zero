@@ -1,5 +1,5 @@
 import type { EncodingName, Eol, Shell } from "../providers";
-import { DEFAULT_BUTTON_SIZE, normalizeDisplay, type ButtonSizeId, type DensityId, type HeaderId, type TextSizeId, type ThemeId } from "./display";
+import { DEFAULT_ARRANGEMENT, DEFAULT_BUTTON_SIZE, normalizeArrangement, normalizeDisplay, type ButtonSizeId, type DensityId, type HeaderId, type LayoutId, type MarkdownLayoutId, type SmallLayoutId, type TextSizeId, type ThemeId } from "./display";
 
 export type RuleLevel = "off" | "error" | "warning" | "info" | "hint";
 
@@ -20,6 +20,12 @@ export interface Settings {
   textSize: TextSizeId;
   /** "auto", "medium" or "small": button and control height (32px cap for Medium, 24px min for Small). */
   buttonSize: ButtonSizeId;
+  /** "tabs", "list" (Document list) or "data" (Text and grid). */
+  layout: LayoutId;
+  /** Markdown files: "write" (text and page side by side, with a toolbar) or "plain". */
+  markdownLayout: MarkdownLayoutId;
+  /** Up to 640 pixels wide: "folded" or "same" (the layout above). */
+  smallLayout: SmallLayoutId;
   fontFamily: string;
   fontSize: number;
   wordWrap: boolean;
@@ -50,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   density: "normal",
   textSize: "100",
   buttonSize: DEFAULT_BUTTON_SIZE,
+  ...DEFAULT_ARRANGEMENT,
   // palette.css's --font-mono, spelled out: Monaco takes a font list, not a CSS variable.
   fontFamily: '"Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, "Liberation Mono", monospace',
   fontSize: 14,
@@ -94,7 +101,7 @@ export function mergeSettings(user: unknown, base: Settings = DEFAULT_SETTINGS):
   };
   const merged = merge(base, user) as Settings;
   // A display value this version does not know (a typo, or one from a newer version) falls back to its default.
-  Object.assign(merged, normalizeDisplay(merged));
+  Object.assign(merged, normalizeDisplay(merged), normalizeArrangement(merged));
   if (isObj(user) && isObj(user.lint) && isObj((user.lint as Record<string, unknown>).rules)) {
     merged.lint = { ...merged.lint, rules: { ...(user.lint as { rules: Record<string, RuleLevel> }).rules } };
   }

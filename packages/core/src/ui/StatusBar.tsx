@@ -1,6 +1,7 @@
 import { useApp, useController } from "./hooks";
 import { ENCODING_LABELS } from "../text/encoding";
 import { LANGUAGE_LABELS, hasPreview } from "../text/language";
+import { useMarkdownBar } from "./layouts/chrome";
 
 export function StatusBar() {
   const c = useController();
@@ -9,6 +10,9 @@ export function StatusBar() {
   const diags = useApp((s) => (s.activeId ? s.diagnostics[s.activeId] : undefined));
   const macro = useApp((s) => s.macro);
   const running = useApp((s) => s.run.running);
+  // The other layouts and the Markdown toolbar have a view switch of their own.
+  const viewsElsewhere = useApp((s) => s.settings.layout !== "tabs");
+  const markdownBar = useMarkdownBar();
   const errors = diags?.filter((d) => d.severity === "error").length ?? 0;
   const warnings = diags?.filter((d) => d.severity === "warning").length ?? 0;
   const model = tab ? c.models.get(tab.id) : undefined;
@@ -29,7 +33,7 @@ export function StatusBar() {
           )}
           {model && <span className="sp-status-item">{model.getLineCount().toLocaleString()} lines</span>}
           {tab.sizeBytes !== undefined && <span className="sp-status-item">{formatBytes(tab.sizeBytes)}</span>}
-          {hasPreview(tab.language) && (
+          {!viewsElsewhere && !markdownBar && hasPreview(tab.language) && (
             <span className="sp-status-group" role="group" aria-label="View mode">
               {(tab.kind === "large" ? (["edit", "preview"] as const) : (["edit", "preview", "split"] as const)).map((m) => (
                 <button key={m} className={`sp-status-item${tab.viewMode === m ? " on" : ""}`} onClick={() => c.setViewMode(m)}>

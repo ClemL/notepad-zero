@@ -10,21 +10,26 @@ import { EnvFileView } from "./viewers/EnvFileView";
 import { X12View } from "./viewers/X12View";
 import { LargeFileView } from "./LargeFileView";
 import { DiffView } from "./DiffView";
+import { hasPreview } from "../text/language";
+import { shownLayout, shownViewMode } from "../settings/layout";
 
 const EnvEditor = lazy(() => import("./EnvEditor").then((m) => ({ default: m.EnvEditor })));
 
-function editorOptions(s: Settings, readOnly: boolean): Monaco.editor.IStandaloneEditorConstructionOptions {
+function editorOptions(s: Settings, readOnly: boolean, folded: boolean, beside = ""): Monaco.editor.IStandaloneEditorConstructionOptions {
   return {
     automaticLayout: true,
     fontFamily: s.fontFamily,
     fontSize: Math.round(s.fontSize * textScale(s.textSize)),
-    wordWrap: s.wordWrap ? "on" : "off",
-    minimap: { enabled: s.minimap },
+    // Folded: no line fits, and the gutter and minimap would take a fifth of the width. Half a window has no room
+    // for a minimap either, and prose beside its page is read, so it wraps.
+    wordWrap: s.wordWrap || folded || beside === "markdown" ? "on" : "off",
+    minimap: { enabled: s.minimap && !folded && !beside },
     renderWhitespace: s.renderWhitespace ? "all" : "selection",
     renderControlCharacters: true,
     readOnly,
-    glyphMargin: true,
-    folding: true,
+    glyphMargin: !folded,
+    folding: !folded,
+    lineNumbersMinChars: folded ? 3 : 5,
     showFoldingControls: "mouseover",
     columnSelection: false,
     multiCursorModifier: "ctrlCmd",
@@ -50,11 +55,14 @@ export function EditorHost({ pane, tabId, visible }: { pane: "left" | "right"; t
   const shownTab = useRef<string | null>(null);
   const settings = useApp((s) => s.settings);
   const tab = useApp((s) => s.tabs.find((t) => t.id === tabId));
+  const folded = useApp((s) => shownLayout(s) === "folded");
+  /** The language, when its rendering is shown next to this editor. */
+  const beside = pane === "left" && tab && hasPreview(tab.language) && shownViewMode(tab, folded) === "split" ? tab.language : "";
   const eolDecos = useRef<Monaco.editor.IEditorDecorationsCollection | null>(null);
 
   useEffect(() => {
     const monaco = c.monaco;
-    const ed = monaco.editor.create(el.current!, { ...editorOptions(c.settings, false), model: null });
+    const ed = monaco.editor.create(el.current!, { ...editorOptions(c.settings, false, shownLayout(c.state) === "folded"), model: null });
     editorRef.current = ed;
     c.editors.set(pane, ed);
     eolDecos.current = ed.createDecorationsCollection();
@@ -94,8 +102,8 @@ export function EditorHost({ pane, tabId, visible }: { pane: "left" | "right"; t
   }, [c, tabId, visible, tab?.kind]);
 
   useEffect(() => {
-    editorRef.current?.updateOptions(editorOptions(settings, !!tab?.readOnly));
-  }, [settings, tab?.readOnly]);
+    editorRef.current?.updateOptions(editorOptions(settings, !!tab?.readOnly, folded, beside));
+  }, [settings, tab?.readOnly, folded, beside]);
 
   useEffect(() => { if (visible) editorRef.current?.layout(); }, [visible]);
 
@@ -186,15 +194,17 @@ export function EditorArea() {
   const tab = useApp((s) => s.tabs.find((t) => t.id === s.activeId));
   const split = useApp((s) => s.split);
   const rightTab = useApp((s) => s.tabs.find((t) => t.id === (s.split.rightId ?? s.activeId)));
+  const folded = useApp((s) => shownLayout(s) === "folded");
+  const viewMode = tab && shownViewMode(tab, folded);
   const isText = tab?.kind === "text";
-  const editVisible = !!tab && isText && !tab.needsPermission && tab.viewMode !== "preview";
-  const previewVisible = !!tab && (tab.kind === "text" || tab.kind === "large") && !tab.needsPermission && tab.viewMode !== "edit";
+  const editVisible = !!tab && isText && !tab.needsPermission && viewMode !== "preview";
+  const previewVisible = !!tab && (tab.kind === "text" || tab.kind === "large") && !tab.needsPermission && viewMode !== "edit";
   const editorWrap = useRef<HTMLDivElement>(null);
   const previewWrap = useRef<HTMLDivElement>(null);
 
   // Proportional scroll sync between editor and preview in split mode (spec §4.5).
   useEffect(() => {
-    if (!tab || tab.viewMode !== "split") return;
+    if (viewMode !== "split") return;
     const ed = c.editors.get("left");
     if (!ed) return;
     const sub = ed.onDidScrollChange((e) => {
@@ -204,13 +214,13 @@ export function EditorArea() {
       pv.scrollTop = (e.scrollTop / max) * (pv.scrollHeight - pv.clientHeight);
     });
     return () => sub.dispose();
-  }, [c, tab?.id, tab?.viewMode, tab]);
+  }, [c, tab?.id, viewMode]);
 
   return (
     <div className={`sp-editor-area${split.enabled ? " split" : ""}`}>
       <div className="sp-pane" onMouseDown={() => { c.activePane = "left"; }}>
         {tab?.externalChange && <div className="sp-banner">This file changed on disk.</div>}
-        <div className={`sp-pane-body${tab?.viewMode === "split" && previewVisible && editVisible ? " side-by-side" : ""}`}>
+        <div className={`sp-pane-body${viewMode === "split" && previewVisible && editVisible ? " side-by-side" : ""}`}>
           <div className="sp-pane-editor" ref={editorWrap} style={{ display: editVisible ? "flex" : "none" }}>
             <EditorHost pane="left" tabId={isText ? tab!.id : null} visible={editVisible} />
           </div>
@@ -219,7 +229,7 @@ export function EditorArea() {
               <Preview tab={tab} />
             </div>
           )}
-          {tab?.kind === "large" && tab.viewMode === "edit" && <LargeFileView tab={tab} />}
+          {tab?.kind === "large" && viewMode === "edit" && <LargeFileView tab={tab} />}
           {tab?.kind === "diff" && <DiffView tab={tab} />}
           {tab?.kind === "env" && (
             <Suspense fallback={<div className="sp-empty">Loading…</div>}>

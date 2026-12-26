@@ -2,6 +2,7 @@
 import Papa from "papaparse";
 import type { Cell, CellInfo, ColumnStats, EditResult, LoadRequest, LoadResult, Request } from "./protocol";
 import { CsvDocument, type LineOp } from "./csvEdit";
+import { jsonLine } from "./jsonLine";
 
 /**
  * Grid data worker (spec §4.5): parses CSV (PapaParse) / JSON / JSONL off the UI thread and keeps the
@@ -21,6 +22,10 @@ let sortState: { column: number; dir: "asc" | "desc" } | null = null;
 let filterState: { filters: Record<number, string>; quick: string } = { filters: {}, quick: "" };
 /** CSV write-back table; null when the dataset is not an editable CSV. */
 let csvDoc: CsvDocument | null = null;
+/** JSON source, kept to find the line a cell comes from. */
+let jsonText = "";
+/** JSON Lines: the 1-based line of each record; null for a JSON document. */
+let recordLines: number[] | null = null;
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -49,13 +54,15 @@ function getAt(root: unknown, path: (string | number)[]): unknown {
 
 function loadJson(req: Extract<LoadRequest, { kind: "json" }>): LoadResult {
   let root: unknown;
+  jsonText = req.text;
+  recordLines = req.lines ? [] : null;
   if (req.lines) {
     root = [];
     const lines = req.text.split("\n");
     let errors = 0;
-    for (const l of lines) {
+    for (const [n, l] of lines.entries()) {
       if (!l.trim()) continue;
-      try { (root as unknown[]).push(JSON.parse(l)); } catch { errors++; }
+      try { (root as unknown[]).push(JSON.parse(l)); recordLines!.push(n + 1); } catch { errors++; }
       if (req.rowCap && (root as unknown[]).length >= req.rowCap) break;
     }
     if (errors) { const r = buildJson(root, req); r.parseErrors = errors; return r; }
@@ -128,7 +135,7 @@ function finish(truncated: boolean, totalRows: number, keys?: string[]): LoadRes
 }
 
 function loadCsv(req: Extract<LoadRequest, { kind: "csv" }>): LoadResult {
-  raw = null; rawKeys = null; jsonMode = undefined; basePath = []; csvDoc = null;
+  raw = null; rawKeys = null; jsonMode = undefined; basePath = []; csvDoc = null; jsonText = ""; recordLines = null;
   const res = Papa.parse<string[]>(req.text, {
     delimiter: req.delimiter || "",
     skipEmptyLines: "greedy",
@@ -327,7 +334,10 @@ function pathToString(parts: (string | number)[]): string {
 function cellInfo(row: number, column: number): CellInfo {
   const src = view[row];
   const value = String(rows[src]?.[column] ?? "");
-  if (!raw || src === undefined) return { path: "", pathParts: [], drillable: false, value };
+  if (!raw || src === undefined) {
+    const span = src === undefined ? undefined : csvDoc?.records[src];
+    return { path: "", pathParts: [], drillable: false, value, lines: span && { from: span.line + 1, to: span.line + span.lines } };
+  }
   let parts: (string | number)[];
   let v: unknown;
   if (jsonMode === "kv") {
@@ -342,7 +352,8 @@ function cellInfo(row: number, column: number): CellInfo {
     parts = [...basePath, src];
     v = raw[src];
   }
-  return { path: pathToString(parts), pathParts: parts, drillable: v !== null && typeof v === "object", value };
+  const line = recordLines ? recordLines[parts[0] as number] ?? 1 : jsonLine(jsonText, parts);
+  return { path: pathToString(parts), pathParts: parts, drillable: v !== null && typeof v === "object", value, lines: { from: line, to: line } };
 }
 
 self.onmessage = (ev: MessageEvent<{ id: number; msg: Request }>) => {

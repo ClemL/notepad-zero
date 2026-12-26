@@ -131,6 +131,10 @@ export interface AppState {
   shortcutsOpen: boolean;
   /** The Display settings dialog (the menu bar's gear) is open. */
   displayOpen: boolean;
+  /** The sheet of open files (Switch File…, and Folded's file name) is open. */
+  filesOpen: boolean;
+  /** The window is as narrow as a folded phone. */
+  smallScreen: boolean;
   toasts: Toast[];
   macro: { recording: boolean; hasMacro: boolean };
   cursor: { line: number; column: number; selection: number };
@@ -167,6 +171,8 @@ export const initialState = (): AppState => ({
   quickPick: null,
   shortcutsOpen: false,
   displayOpen: false,
+  filesOpen: false,
+  smallScreen: false,
   toasts: [],
   macro: { recording: false, hasMacro: false },
   cursor: { line: 1, column: 1, selection: 0 },

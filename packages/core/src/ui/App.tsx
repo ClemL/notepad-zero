@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { DisplaySettingsDialog } from "./DisplaySettings";
 import { ControllerContext, useApp, useController } from "./hooks";
 import { MenuBar } from "./MenuBar";
@@ -11,6 +11,9 @@ import { QuickPick } from "./QuickPick";
 import { Dialogs, Toasts } from "./Dialogs";
 import { useBackToClose } from "./backToClose";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+import { DataHeader, DocHeader, FileList, FoldedHeader, KeyRow, MarkdownBar } from "./layouts/chrome";
+import { shownLayout, SMALL_SCREEN } from "../settings/layout";
+import { FilesSheet } from "./layouts/OpenFiles";
 import type { EditorController } from "../editor/controller";
 import type { EditorCommand } from "../commands/builtin";
 
@@ -29,7 +32,7 @@ function useGlobalKeys(c: EditorController) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = c.state;
-      if (st.dialogs.length || st.quickPick || st.shortcutsOpen || st.displayOpen) return;
+      if (st.dialogs.length || st.quickPick || st.shortcutsOpen || st.displayOpen || st.filesOpen) return;
       const inMonaco = isMonacoTarget(e.target);
       const inOtherInput = !inMonaco && e.target instanceof HTMLElement && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable);
       // Ctrl+K, / and ? do the same in all of the owner's apps. The editor and text fields need them, so they work
@@ -48,11 +51,24 @@ function useGlobalKeys(c: EditorController) {
   }, [c]);
 }
 
+/** Follows folding, unfolding and resizing, so the layout changes without a reload. */
+function useSmallScreen(c: EditorController) {
+  useLayoutEffect(() => {
+    const m = window.matchMedia(SMALL_SCREEN);
+    const update = () => c.store.setState({ smallScreen: m.matches });
+    update();
+    m.addEventListener("change", update);
+    return () => m.removeEventListener("change", update);
+  }, [c]);
+}
+
 function Shell() {
   const c = useController();
   const ready = useApp((s) => s.ready);
   const theme = useApp((s) => s.shownTheme);
   const [dropping, setDropping] = useState(false);
+  const layout = useApp(shownLayout);
+  useSmallScreen(c);
   useGlobalKeys(c);
   // Back closes what is open: on Android it would otherwise leave the app.
   useBackToClose(useApp((s) => !!s.quickPick), () => c.state.quickPick?.resolve(null));
@@ -62,20 +78,26 @@ function Shell() {
   return (
     <div
       className={`sp-app theme-${theme}`}
+      data-layout={layout}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
       onDrop={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(false); void c.openDropped(e.dataTransfer); } }}
     >
-      <MenuBar />
-      <TabBar />
+      {layout === "tabs" && <><MenuBar /><TabBar /></>}
+      {layout === "data" && <DataHeader />}
+      {layout === "folded" && <FoldedHeader />}
       <div className="sp-main">
+        {layout === "list" && <FileList />}
         <Sidebar />
         <div className="sp-center">
+          {layout === "list" && <DocHeader />}
           <EditorArea />
+          <MarkdownBar />
           <BottomPanel />
         </div>
       </div>
-      <StatusBar />
+      {layout === "folded" ? <KeyRow /> : <StatusBar />}
+      <FilesSheet />
       <QuickPick />
       <ShortcutsDialog />
       <DisplaySettingsDialog />

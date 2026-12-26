@@ -46,22 +46,28 @@ export function TabBar() {
         </div>
       ))}
       <button className="sp-tab-new" title={c.commands.withKey("New tab", "file.new")} aria-label="New tab" onClick={() => c.newUntitled()}>+</button>
-      {menu && (
-        <div className="sp-context" style={{ left: menu.x, top: menu.y }} onMouseLeave={() => setMenu(null)}>
-          {[
-            ["Close", () => c.closeTab(menu.id)],
-            ["Close Others", () => c.closeOthers(menu.id)],
-            ["Close All", () => c.closeAll()],
-            ["Save", () => c.save(menu.id)],
-            ["Save As…", () => c.saveAs(menu.id)],
-            ["Reload from Disk", () => c.reload(menu.id)],
-            ["Clone to Other View", () => { c.activate(menu.id); c.store.setState({ split: { enabled: true, rightId: menu.id } }); }],
-            ["Copy Full Path", () => { const t = c.getTab(menu.id); void navigator.clipboard.writeText(t?.fileRef?.path ?? t?.fileRef?.name ?? t?.title ?? ""); }],
-          ].map(([label, fn]) => (
-            <button key={label as string} className="sp-menu-item" onClick={() => { setMenu(null); void (fn as () => unknown)(); }}>{label as string}</button>
-          ))}
-        </div>
-      )}
+      {menu && <TabContextMenu {...menu} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** A file's own commands: right-click on its tab, or on its row in a list of files. */
+export function TabContextMenu({ id, x, y, onClose }: { id: string; x: number; y: number; onClose: () => void }) {
+  const c = useController();
+  return (
+    <div className="sp-context" style={{ left: x, top: y }} onMouseLeave={() => onClose()}>
+      {[
+        ["Close", () => c.closeTab(id)],
+        ["Close Others", () => c.closeOthers(id)],
+        ["Close All", () => c.closeAll()],
+        ["Save", () => c.save(id)],
+        ["Save As…", () => c.saveAs(id)],
+        ["Reload from Disk", () => c.reload(id)],
+        ["Clone to Other View", () => { c.activate(id); c.store.setState({ split: { enabled: true, rightId: id } }); }],
+        ["Copy Full Path", () => { const t = c.getTab(id); void navigator.clipboard.writeText(t?.fileRef?.path ?? t?.fileRef?.name ?? t?.title ?? ""); }],
+      ].map(([label, fn]) => (
+        <button key={label as string} className="sp-menu-item" onClick={() => { onClose(); void (fn as () => unknown)(); }}>{label as string}</button>
+      ))}
     </div>
   );
 }
