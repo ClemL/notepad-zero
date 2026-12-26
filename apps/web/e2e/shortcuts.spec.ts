@@ -30,7 +30,7 @@ test("F1 opens Keyboard Shortcuts from the editor, by section, with a filter; Es
   ]) {
     await expect(row(page, label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).toHaveText(`${label}${keys}`);
   }
-  await expect(dialog(page).getByRole("heading", { level: 3 })).toContainText(["Editor", "File", "Edit", "Search", "View"]);
+  await expect(dialog(page).getByRole("heading", { level: 3 })).toContainText(["Everywhere", "Editor", "File", "Edit", "Search", "View"]);
 
   await page.getByLabel("Filter shortcuts").fill("ctrl+h");
   await expect(dialog(page).locator("dt")).toContainText(["Replace"]);
@@ -51,16 +51,16 @@ test("Help › Keyboard Shortcuts names F1; menus and the palette name the edito
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(dialog(page)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /^Find/ }).first()).toHaveText("FindCtrl+F");
   await expect(page.getByRole("menuitem", { name: /^Go to Line/ })).toHaveText("Go to Line…Ctrl+G");
   await page.keyboard.press("Escape");
 
   await page.click(".monaco-editor .view-lines");
   await page.keyboard.press("Control+Shift+P");
-  const palette = page.getByRole("dialog", { name: "Type a command" });
+  const palette = page.getByRole("dialog", { name: "Command palette" });
   await expect(palette).toBeVisible();
-  await palette.getByRole("textbox").fill("Search: Replace");
+  await palette.getByRole("combobox").fill("Search: Replace");
   await expect(palette.getByRole("option").first()).toContainText("Ctrl+H");
 });
 
@@ -68,4 +68,65 @@ test("buttons name their keys in their tooltips", async ({ page }) => {
   await expect(page.getByRole("button", { name: "New tab" })).toHaveAttribute("title", "New tab (Ctrl+N or Alt+N)");
   await expect(page.locator(".sp-tab.active .sp-tab-close, .sp-tab[aria-selected='true'] .sp-tab-close").first()).toHaveAttribute("title", "Close (Ctrl+W or Ctrl+F4)");
   await expect(page.locator(".sp-statusbar").getByRole("button").first()).toHaveAttribute("title", "Problems (Ctrl+Shift+M)");
+});
+
+test("Ctrl+K, / and ? work outside the editor, and type inside it", async ({ page }) => {
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  const gear = page.getByRole("button", { name: "Display settings", exact: true });
+  for (const key of ["Control+k", "/"]) {
+    await gear.focus();
+    await page.keyboard.press(key);
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+  }
+  await gear.focus();
+  await page.keyboard.press("?");
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.click(".monaco-editor .view-lines");
+  await page.keyboard.type("/?");
+  expect(await sp(page).eval<string>("c.getText(c.state.activeId)")).toBe("/?");
+  await page.getByRole("button", { name: "Search or run a command" }).click();
+  await page.keyboard.type("theme: paper");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "paper");
+});
+
+test("Alt+letter opens a menu; arrows, letters and Enter run an item on the editor's selection", async ({ page }) => {
+  await page.click(".monaco-editor .view-lines");
+  await page.keyboard.type("b");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("a");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Alt+f");
+  await expect(page.getByRole("menu", { name: "File" })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  const edit = page.getByRole("menu", { name: "Edit" });
+  await expect(edit).toBeVisible();
+  await page.keyboard.press("s");
+  await expect(edit.locator(".active")).toHaveText("Sort Lines Ascending");
+  await page.keyboard.press("Enter");
+  await expect(edit).toHaveCount(0);
+  expect((await sp(page).eval<string>("c.getText(c.state.activeId)")).replace(/\r/g, "")).toBe("a\nb");
+  // Alt+N, D and Z stay New, Compare and Word Wrap.
+  await page.keyboard.press("Alt+n");
+  await expect(page.locator(".sp-tab")).toHaveCount(2);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+});
+
+test("Back closes the palette, the shortcuts and Display settings, and the text stays", async ({ page }) => {
+  await page.click(".monaco-editor .view-lines");
+  await page.keyboard.type("kept");
+  for (const [name, open] of [
+    ["Command palette", () => page.keyboard.press("Control+Shift+P")],
+    ["Keyboard Shortcuts", () => page.keyboard.press("F1")],
+    ["Display settings", () => page.getByRole("button", { name: "Display settings", exact: true }).click()],
+  ] as const) {
+    await open();
+    await expect(page.getByRole("dialog", { name })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  expect(await sp(page).eval<string>("c.getText(c.state.activeId)")).toBe("kept");
 });

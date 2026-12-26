@@ -1,5 +1,5 @@
 import type { EncodingName, Eol, Shell } from "../providers";
-import { DEFAULT_BUTTON_SIZE, normalizeDisplay, type ButtonSizeId, type DensityId, type TextSizeId, type ThemeId } from "./display";
+import { DEFAULT_BUTTON_SIZE, normalizeDisplay, type ButtonSizeId, type DensityId, type HeaderId, type TextSizeId, type ThemeId } from "./display";
 
 export type RuleLevel = "off" | "error" | "warning" | "info" | "hint";
 
@@ -10,8 +10,10 @@ export interface Keybinding {
 }
 
 export interface Settings {
-  /** Display settings (the gear): "system" (the default), "light", "dark", "oled" or "contrast". */
+  /** Display settings (the gear): "system" (the default), "light", "dark", "oled", "contrast", "terminal", "paper" or "fluent". */
   theme: ThemeId;
+  /** "standard" or "compact": the height of the menu and tab bars. */
+  header: HeaderId;
   /** "compact", "normal" or "cozy": the interface's padding. */
   density: DensityId;
   /** "75" to "130": the interface's text and the editor's font, as a percentage of fontSize. */
@@ -44,6 +46,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  header: "standard",
   density: "normal",
   textSize: "100",
   buttonSize: DEFAULT_BUTTON_SIZE,

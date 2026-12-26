@@ -1,5 +1,5 @@
 /*
- * Themes, the five every one of the owner's apps offers. data-theme is always the theme on screen (System is
+ * Themes, the ones every one of the owner's apps offers. data-theme is always the theme on screen (System is
  * resolved to light or dark in settings/display.ts), so no block repeats under a media query. Surfaces, text and
  * accent come from palette.css, identical in all seven repositories; never change one here for this app alone.
  * The editor's colours are read from these variables (EditorController.defineMonacoTheme).
@@ -38,6 +38,36 @@
   --mark: #ffe08a; --input: var(--contrast-surface);
   color-scheme: light;
 }
+/* md-notebook's own looks, from looks.css. */
+[data-theme="terminal"] {
+  --bg: var(--terminal-bg); --bg2: var(--terminal-surface); --bg3: var(--terminal-surface-2); --bg4: var(--terminal-border); --fg: var(--terminal-text); --fg2: var(--terminal-text-muted);
+  --muted: var(--terminal-text-muted); --border: var(--terminal-border); --accent: var(--terminal-accent); --accent2: var(--terminal-accent);
+  --accent-fg: var(--terminal-accent-contrast); --sel: var(--terminal-selection); --hover: var(--terminal-surface-2);
+  --error: var(--terminal-danger); --warn: var(--terminal-warning); --info: var(--terminal-accent); --ok: var(--terminal-success);
+  --mark: #4d3a12; --input: var(--terminal-bg); --font-sans: var(--font-mono);
+  color-scheme: dark;
+}
+[data-theme="paper"] {
+  --bg: var(--paper-surface); --bg2: var(--paper-bg); --bg3: var(--paper-surface-2); --bg4: var(--paper-border); --fg: var(--paper-text); --fg2: var(--paper-text-muted);
+  --muted: var(--paper-text-muted); --border: var(--paper-border); --accent: var(--paper-accent); --accent2: var(--paper-accent);
+  --accent-fg: var(--paper-accent-contrast); --sel: var(--paper-selection); --hover: var(--paper-surface-2);
+  --error: var(--paper-danger); --warn: var(--paper-warning); --info: var(--paper-accent); --ok: var(--paper-success);
+  --mark: #f3dca8; --input: var(--paper-surface);
+  color-scheme: light;
+}
+[data-theme="fluent"] {
+  --bg: var(--fluent-bg); --bg2: var(--fluent-surface); --bg3: var(--fluent-surface-2); --bg4: var(--fluent-border); --fg: var(--fluent-text); --fg2: var(--fluent-text-muted);
+  --muted: var(--fluent-text-muted); --border: var(--fluent-border); --accent: var(--fluent-accent); --accent2: var(--fluent-accent);
+  --accent-fg: var(--fluent-accent-contrast); --sel: var(--fluent-selection); --hover: var(--fluent-surface-2);
+  --error: var(--fluent-danger); --warn: var(--fluent-warning); --info: var(--fluent-accent); --ok: var(--fluent-success);
+  --mark: #5a3a14; --input: var(--fluent-bg);
+  color-scheme: dark;
+}
+/* What chrome.css, the controls shared with the owner's other apps, reads. */
+:root {
+  --ui-bg: var(--bg); --ui-panel: var(--bg2); --ui-border: var(--border); --ui-fg: var(--fg); --ui-dim: var(--muted);
+  --ui-accent: var(--accent); --ui-hover: var(--bg4);
+}
 [data-theme="contrast"] :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 [data-theme="contrast"] button:disabled { opacity: 1; border-style: dashed; color: var(--muted); }
 :root { --text-scale: 1; --density: 1; }
@@ -71,9 +101,28 @@ button { font: inherit; color: inherit; }
 .sp-menu-dropdown, .sp-context { position: absolute; z-index: 50; min-width: 280px; max-height: 80vh; overflow-y: auto; background: var(--bg2); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,.35); padding: calc(4px * var(--density)) 0; }
 .sp-context { position: fixed; }
 .sp-menu-item { display: flex; width: 100%; justify-content: space-between; gap: 24px; background: none; border: 0; padding: calc(4px * var(--density)) calc(16px * var(--density)); text-align: left; cursor: default; white-space: nowrap; }
-.sp-menu-item:hover { background: var(--accent); color: var(--accent-fg); }
-.sp-menu-key { color: var(--muted); }
-.sp-menu-item:hover .sp-menu-key { color: inherit; }
+.sp-menu-item.active { background: var(--bg4); }
+.sp-menu-btn u { text-underline-offset: 2px; }
+.sp-menubar > .omnibox { flex: 0 1 380px; align-self: center; height: calc(22px * var(--text-scale)); margin: 0 auto; padding: 0 8px; font-size: calc(12px * var(--text-scale)); border-radius: 4px; }
+.sp-menubar > .omnibox kbd { font-size: calc(10px * var(--text-scale)); border-bottom-width: 1px; }
+/* Narrower than the menus and the box together, the box is its icon. */
+@media (max-width: 1000px) {
+  .sp-menubar > .omnibox { flex: 0 0 auto; margin-right: 0; }
+  .omnibox :is(.omnibox-text, kbd) { display: none; }
+}
+/* On a folded phone a menu opens across the bar: hung from its own button, a wide one would leave the screen. */
+@media (max-width: 640px) {
+  .sp-menubar { position: relative; }
+  .sp-menu { position: static; }
+  .sp-menu-dropdown { left: 4px; right: 4px; top: 100%; min-width: 0; }
+  .sp-menu-item { white-space: normal; }
+}
+/* Header: Compact */
+[data-header="compact"] .sp-menubar { min-height: calc(24px * var(--text-scale)); }
+[data-header="compact"] .sp-menu-btn { height: calc(24px * var(--text-scale)); }
+[data-header="compact"] .sp-tabbar { min-height: calc(26px * var(--text-scale)); }
+[data-header="compact"] .sp-menubar > .omnibox { flex: 0 0 auto; height: calc(20px * var(--text-scale)); margin-right: 0; }
+[data-header="compact"] .omnibox-text { display: none; }
 .sp-menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 
 /* tabs */
@@ -123,14 +172,10 @@ button.sp-status-item:hover { background: rgba(255,255,255,.15); }
 
 /* overlay, quick pick, dialogs */
 .sp-overlay { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 10vh; }
-.sp-quickpick { width: min(640px, 92vw); background: var(--bg2); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: calc(6px * var(--density)); }
-.sp-quickpick-list { max-height: 50vh; overflow-y: auto; margin-top: 6px; }
-.sp-quickpick-item { display: flex; gap: 12px; align-items: baseline; padding: calc(4px * var(--density)) calc(8px * var(--density)); cursor: pointer; }
-.sp-quickpick-item.sel { background: var(--sel); }
-.sp-quickpick-item .label { flex: 0 1 auto; }
-.sp-quickpick-item .detail { color: var(--muted); font-size: calc(12px * var(--text-scale)); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sp-quickpick-item .keys { margin-left: auto; color: var(--muted); font-size: calc(12px * var(--text-scale)); }
-.sp-quickpick-empty { padding: calc(8px * var(--density)); color: var(--muted); }
+.palette-detail { margin-left: 10px; color: var(--muted); font-size: calc(12px * var(--text-scale)); }
+/* Under the gear that opens it, like a menu, so a change shows on the app behind it. */
+.sp-overlay-menu { background: none; justify-content: flex-end; padding: calc(30px * var(--text-scale)) 6px 6px; }
+.sp-overlay-menu .sp-dialog { max-height: 100%; overflow-y: auto; }
 .sp-dialog { width: min(520px, 92vw); background: var(--bg2); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: calc(16px * var(--density)) calc(20px * var(--density)); }
 .sp-dialog.wide { width: min(1100px, 96vw); }
 .sp-dialog h2 { margin: 0 0 8px; font-size: calc(15px * var(--text-scale)); }
@@ -144,7 +189,6 @@ button.sp-status-item:hover { background: rgba(255,255,255,.15); }
 .sp-shortcuts-list dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: calc(2px * var(--density)) 0; border-bottom: 1px solid var(--border); }
 .sp-shortcuts-list dt { min-width: 0; }
 .sp-shortcuts-list dd { margin: 0; text-align: right; }
-.sp-shortcuts-list kbd { font: calc(12px * var(--text-scale)) ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; padding: 0 calc(4px * var(--density)); white-space: nowrap; }
 .sp-dialog-buttons { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
 .sp-dialog-buttons .muted { margin-right: auto; }
 .sp-dialog-form { display: grid; gap: 8px; }
@@ -320,13 +364,14 @@ mark { background: var(--mark); color: inherit; }
 .sp-grid-note { color: var(--muted, #888); }
 
 /* Display settings: the menu bar's gear and its dialog, as in the owner's other apps. */
-.sp-menubar-spacer { flex: 1; }
 .sp-gear { display: inline-flex; align-items: center; justify-content: center; padding: 0 calc(10px * var(--density)); }
-.sp-display-group { margin: 10px 0; }
+.sp-display-group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 10px 0; }
 .sp-display-group p { margin: 0; }
-.sp-display-legend { font-weight: 600; margin-bottom: 4px; }
+.sp-display-legend { color: var(--muted); }
 .sp-seg { display: flex; flex-wrap: wrap; gap: 4px; }
-.sp-seg .sp-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+/* The choice in force is outlined, as in md-notebook's Display settings. */
+.sp-seg .sp-btn { background: var(--bg3); }
+.sp-seg .sp-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 .sp-display .sp-dialog-buttons { flex-wrap: wrap; }
 .sp-display kbd { margin-left: 6px; }
 .sp-grid-rename { flex: 1; min-width: 0; height: 22px; border: 2px solid var(--accent, #2f81f7); background: var(--input); color: var(--fg); padding: 0 4px; font: inherit; outline: none; }

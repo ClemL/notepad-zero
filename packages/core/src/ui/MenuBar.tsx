@@ -1,53 +1,128 @@
 import { useEffect, useRef, useState } from "react";
-import { useController, useCommandsVersion } from "./hooks";
-import type { MenuId } from "../commands/registry";
-import { formatKey } from "../commands/keys";
+import { useApp, useController, useCommandsVersion } from "./hooks";
+import type { Command, MenuId } from "../commands/registry";
+import { formatKey, formatKeys } from "../commands/keys";
 import { DisplaySettingsButton } from "./DisplaySettings";
 
-const MENUS: { id: MenuId; label: string }[] = [
-  { id: "file", label: "File" },
-  { id: "edit", label: "Edit" },
-  { id: "search", label: "Search" },
-  { id: "view", label: "View" },
-  { id: "encoding", label: "Encoding" },
-  { id: "language", label: "Language" },
-  { id: "tools", label: "Tools" },
-  { id: "run", label: "Run" },
-  { id: "help", label: "Help" },
+/**
+ * Alt plus the letter opens the menu. New, Compare and Word Wrap keep Alt+N, D and Z, and the editor's find keeps
+ * Alt+C, W, R, L and P, so Encoding, Language and Run take a later letter.
+ */
+const MENUS: { id: MenuId; label: string; letter: string }[] = [
+  { id: "file", label: "File", letter: "f" },
+  { id: "edit", label: "Edit", letter: "e" },
+  { id: "search", label: "Search", letter: "s" },
+  { id: "view", label: "View", letter: "v" },
+  { id: "encoding", label: "Encoding", letter: "o" },
+  { id: "language", label: "Language", letter: "g" },
+  { id: "tools", label: "Tools", letter: "t" },
+  { id: "run", label: "Run", letter: "u" },
+  { id: "help", label: "Help", letter: "h" },
 ];
+
+/** For Keyboard Shortcuts: each menu that has items here, with its key. */
+export const menuKeys = (commands: readonly Command[]) =>
+  MENUS.filter((m) => commands.some((x) => x.menu?.id === m.id)).map((m) => ({ label: `${m.label} menu`, keys: formatKeys([`alt+${m.letter}`]) }));
+
+function Underlined({ label, letter }: { label: string; letter: string }) {
+  const at = label.toLowerCase().indexOf(letter);
+  return <>{label.slice(0, at)}<u>{label[at]}</u>{label.slice(at + 1)}</>;
+}
+
+/** A menu near the right edge moves left until it fits, rather than hang off the screen. */
+function keepOnScreen(menu: HTMLElement | null) {
+  if (!menu) return;
+  const over = menu.getBoundingClientRect().right - window.innerWidth + 4;
+  if (over > 0) menu.style.marginLeft = `${-Math.ceil(over)}px`;
+}
 
 export function MenuBar() {
   const c = useController();
   useCommandsVersion();
-  const [open, setOpen] = useState<MenuId | null>(null);
+  const suspended = useApp((s) => s.dialogs.length > 0 || !!s.quickPick || s.shortcutsOpen || s.displayOpen);
+  const [open, setOpen] = useState<{ menu: MenuId; item: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const cmds = c.commands.all().filter((x) => x.menu);
+  const itemsOf = (id: MenuId) => cmds.filter((x) => x.menu!.id === id).sort((a, b) => (a.menu!.group ?? 0) - (b.menu!.group ?? 0) || (a.menu!.order ?? 0) - (b.menu!.order ?? 0));
+  const menus = MENUS.filter((m) => cmds.some((x) => x.menu!.id === m.id));
+  const run = (id: string) => { setOpen(null); void c.commands.execute(id); };
+
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(null); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
     window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
+    return () => window.removeEventListener("mousedown", close);
   }, [open]);
-  const cmds = c.commands.all().filter((x) => x.menu);
+
+  useEffect(() => {
+    if (open) ref.current?.querySelector(".sp-menu-item.active")?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+
+  // Focus stays in the editor while a menu is open, so a command acts on its selection; the keys are caught here.
+  useEffect(() => {
+    if (suspended) { setOpen(null); return; }
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        // Another shortcut (AltGr arrives as Ctrl+Alt).
+        if (key !== "control" && key !== "meta") setOpen(null);
+        return;
+      }
+      const letter = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : key;
+      const byAlt = e.altKey && !e.shiftKey ? menus.find((m) => m.letter === letter) : undefined;
+      if (byAlt) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen((o) => (o?.menu === byAlt.id ? null : { menu: byAlt.id, item: 0 }));
+        return;
+      }
+      if (!open || key === "alt" || key === "shift" || /^f\d+$/.test(key)) return;
+      // An open menu takes every key, so nothing is typed into the editor behind it.
+      e.preventDefault();
+      e.stopPropagation();
+      const items = itemsOf(open.menu);
+      const at = menus.findIndex((m) => m.id === open.menu);
+      const step = (by: number) => setOpen({ menu: open.menu, item: (open.item + by + items.length) % items.length });
+      const turn = (by: number) => setOpen({ menu: menus[(at + by + menus.length) % menus.length].id, item: 0 });
+      if (key === "escape" || key === "tab") setOpen(null);
+      else if (key === "arrowdown") step(1);
+      else if (key === "arrowup") step(-1);
+      else if (key === "home") setOpen({ menu: open.menu, item: 0 });
+      else if (key === "end") setOpen({ menu: open.menu, item: items.length - 1 });
+      else if (key === "arrowright") turn(1);
+      else if (key === "arrowleft") turn(-1);
+      else if (key === "enter" || key === " ") run(items[open.item].id);
+      else {
+        // A letter moves to the next item that starts with it.
+        const next = [...items.slice(open.item + 1), ...items.slice(0, open.item + 1)].find((x) => x.title.toLowerCase().startsWith(key));
+        if (next) setOpen({ menu: open.menu, item: items.indexOf(next) });
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   return (
     <div className="sp-menubar" ref={ref} role="menubar">
-      {MENUS.map((m) => {
-        const items = cmds.filter((x) => x.menu!.id === m.id).sort((a, b) => (a.menu!.group ?? 0) - (b.menu!.group ?? 0) || (a.menu!.order ?? 0) - (b.menu!.order ?? 0));
-        if (items.length === 0) return null;
+      {menus.map((m) => {
+        const isOpen = open?.menu === m.id;
+        const items = isOpen ? itemsOf(m.id) : [];
         return (
           <div key={m.id} className="sp-menu">
             <button
-              className={open === m.id ? "sp-menu-btn open" : "sp-menu-btn"}
-              onMouseDown={(e) => { e.preventDefault(); setOpen(open === m.id ? null : m.id); }}
-              onMouseEnter={() => { if (open) setOpen(m.id); }}
-              aria-haspopup="true"
-              aria-expanded={open === m.id}
+              className={isOpen ? "sp-menu-btn open" : "sp-menu-btn"}
+              onMouseDown={(e) => { e.preventDefault(); setOpen(isOpen ? null : { menu: m.id, item: 0 }); }}
+              // A press by keyboard or screen reader has no mousedown before it.
+              onClick={(e) => { if (e.detail === 0) setOpen({ menu: m.id, item: 0 }); }}
+              onMouseEnter={() => { if (open && !isOpen) setOpen({ menu: m.id, item: 0 }); }}
+              aria-haspopup="menu"
+              aria-expanded={isOpen}
+              aria-keyshortcuts={`Alt+${m.letter.toUpperCase()}`}
             >
-              {m.label}
+              <Underlined label={m.label} letter={m.letter} />
             </button>
-            {open === m.id && (
-              <div className="sp-menu-dropdown" role="menu">
+            {isOpen && (
+              <div className="sp-menu-dropdown" role="menu" aria-label={m.label} ref={keepOnScreen}>
                 {items.map((it, i) => {
                   const sep = i > 0 && (items[i - 1].menu!.group ?? 0) !== (it.menu!.group ?? 0);
                   const keys = c.commands.shortcutsFor(it.id)[0];
@@ -55,12 +130,13 @@ export function MenuBar() {
                     <div key={it.id}>
                       {sep && <div className="sp-menu-sep" />}
                       <button
-                        className="sp-menu-item"
+                        className={i === open.item ? "sp-menu-item active" : "sp-menu-item"}
                         role="menuitem"
-                        onClick={() => { setOpen(null); void c.commands.execute(it.id); }}
+                        onMouseMove={() => { if (i !== open.item) setOpen({ menu: m.id, item: i }); }}
+                        onClick={() => run(it.id)}
                       >
                         <span>{it.title}</span>
-                        {keys && <span className="sp-menu-key">{formatKey(keys)}</span>}
+                        {keys && <kbd>{formatKey(keys)}</kbd>}
                       </button>
                     </div>
                   );
@@ -70,7 +146,23 @@ export function MenuBar() {
           </div>
         );
       })}
-      <span className="sp-menubar-spacer" />
+      <button
+        type="button"
+        className="omnibox"
+        aria-label="Search or run a command"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+Shift+P Control+K"
+        title={c.commands.withKey("Search or run a command", "view.palette")}
+        // Keeps the editor's selection for the command that is chosen.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { setOpen(null); void c.commands.execute("view.palette"); }}
+      >
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+          <path d="M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13Zm4.8-1.7L21 21" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <span className="omnibox-text">Search or run a command…</span>
+        <kbd>{formatKey(c.commands.shortcutsFor("view.palette")[0] ?? "ctrl+k")}</kbd>
+      </button>
       <DisplaySettingsButton />
     </div>
   );

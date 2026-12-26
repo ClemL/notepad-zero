@@ -155,13 +155,16 @@ export class EditorController {
     return (await this.dialog({ title, message, buttons })).button;
   }
 
-  quickPick(placeholder: string, items: QuickPickItem[]): Promise<string | null> {
+  quickPick(placeholder: string, items: QuickPickItem[], name = placeholder): Promise<string | null> {
+    // Where the keyboard was, so a command acts there and Esc returns to it.
+    const before = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
     return new Promise((resolve) => {
       this.store.setState({
         quickPick: {
           placeholder,
+          name,
           items,
-          resolve: (id) => { this.store.setState({ quickPick: null }); resolve(id); },
+          resolve: (id) => { this.store.setState({ quickPick: null }); if (before?.isConnected && before !== document.body) before.focus(); resolve(id); },
         },
       });
     });
@@ -231,9 +234,9 @@ export class EditorController {
 
   private stopFollowingScheme: (() => void) | null = null;
 
-  /** Shows the theme, density, text size and button size, and follows the device while the theme is System. */
+  /** Shows the theme, header, density, text size and button size, and follows the device while the theme is System. */
   private applyTheme(next: Settings): void {
-    const shown = applyDisplay({ theme: next.theme, density: next.density, textSize: next.textSize, buttonSize: next.buttonSize });
+    const shown = applyDisplay({ theme: next.theme, header: next.header, density: next.density, textSize: next.textSize, buttonSize: next.buttonSize });
     this.defineMonacoTheme(shown);
     this.store.setState({ shownTheme: shown });
     this.stopFollowingScheme?.();

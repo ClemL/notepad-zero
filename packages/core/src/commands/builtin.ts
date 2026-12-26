@@ -1,5 +1,5 @@
 import type { Command } from "./registry";
-import { BUTTON_SIZES, DENSITIES, TEXT_SIZES, THEMES } from "../settings/display";
+import { BUTTON_SIZES, DENSITIES, HEADERS, isDark, TEXT_SIZES, THEMES } from "../settings/display";
 import type { EditorController } from "../editor/controller";
 import { LINE_OPS, type LineOp } from "../text/lineOps";
 import { CASE_OPS, type CaseOp } from "../text/caseOps";
@@ -129,8 +129,9 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "view.eol", title: "Toggle Show End of Line", category: "View", menu: { id: "view", group: 2, order: 3 }, run: () => c.updateSettings({ showEol: !c.settings.showEol }) },
     { id: "view.minimap", title: "Toggle Minimap", category: "View", menu: { id: "view", group: 2, order: 4 }, run: () => c.updateSettings({ minimap: !c.settings.minimap }) },
     { id: "view.display", title: "Display Settings…", category: "View", menu: { id: "view", group: 2, order: 5 }, run: () => c.store.setState({ displayOpen: true }) },
-    { id: "view.theme", title: "Toggle Dark/Light Theme", category: "View", menu: { id: "view", group: 2, order: 6 }, run: () => c.updateSettings({ theme: c.state.shownTheme === "dark" || c.state.shownTheme === "oled" ? "light" : "dark" }) },
+    { id: "view.theme", title: "Toggle Dark/Light Theme", category: "View", menu: { id: "view", group: 2, order: 6 }, run: () => c.updateSettings({ theme: isDark(c.state.shownTheme) ? "light" : "dark" }) },
     ...THEMES.map((t) => ({ id: `view.theme.${t.id}`, title: `Theme: ${t.label}`, category: "View", run: () => c.updateSettings({ theme: t.id }) })),
+    ...HEADERS.map((h) => ({ id: `view.header.${h.id}`, title: `Header: ${h.label}`, category: "View", run: () => c.updateSettings({ header: h.id }) })),
     ...TEXT_SIZES.map((z) => ({ id: `view.textSize.${z}`, title: `Text Size: ${z}%`, category: "View", run: () => c.updateSettings({ textSize: z }) })),
     ...DENSITIES.map((d) => ({ id: `view.density.${d.id}`, title: `Density: ${d.label}`, category: "View", run: () => c.updateSettings({ density: d.id }) })),
     ...BUTTON_SIZES.map((b) => ({ id: `view.buttonSize.${b.id}`, title: `Button Size: ${b.label}`, category: "View", run: () => c.updateSettings({ buttonSize: b.id }) })),
@@ -208,8 +209,8 @@ export async function showPalette(c: EditorController): Promise<void> {
   const items = c.commands
     .all()
     .filter((x) => x.id !== "view.palette")
-    .map((x) => ({ id: x.id, label: `${x.category ? `${x.category}: ` : ""}${x.title}`, keys: c.commands.shortcutsFor(x.id)[0] }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-  const id = await c.quickPick("Type a command", items);
+    .map((x) => ({ id: x.id, group: x.category ?? "Other", label: x.title, keys: c.commands.shortcutsFor(x.id)[0] }))
+    .sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
+  const id = await c.quickPick("Type a command…", items, "Command palette");
   if (id) await c.commands.execute(id);
 }
