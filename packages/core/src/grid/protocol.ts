@@ -70,4 +70,6 @@ export interface CellInfo {
   /** True when the underlying value is an object/array that can be drilled into. */
   drillable: boolean;
   value: string;
+  /** The 1-based lines of the text the cell comes from; missing when they could not be matched. */
+  lines?: { from: number; to: number };
 }

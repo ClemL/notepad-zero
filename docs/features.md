@@ -15,6 +15,7 @@ each build supports.
 - [Large files and tail mode](#large-files-and-tail-mode)
 - [Desktop only: Run, Azure SQL and environment variables](#desktop-only-run-azure-sql-and-environment-variables)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [Layouts](#layouts)
 - [Display settings and themes](#display-settings-and-themes)
 - [Phones and tablets](#phones-and-tablets)
 - [Security](#security)
@@ -176,10 +177,36 @@ Analytics, ZipToContext, excel lite and Execution Plan Analyzer). The palette st
 outside the editor **Ctrl+K** and **/** open it too, and **?** lists the shortcuts. **Alt** and a letter opens
 a menu (**Alt+F** for File), then the arrow keys and Enter run it.
 
+## Layouts
+
+**Display settings › Layout** (or `layout` in the command palette) arranges the window. Open files, their undo
+history and unsaved changes stay when you switch.
+
+- **Tabs**, the default: the menus, a row of tabs and the editor.
+- **Document list**: the open files down the left side, each with its first line and a dot when it has unsaved
+  changes. A box filters them, and files never saved to disk are listed apart.
+- **Text and grid**: one bar, and CSV or JSON as text and grid side by side. Selecting a cell marks the line it
+  comes from, sorted or filtered too, and shows the column's total, average and empty cells.
+
+<img src="images/layout-list.png" alt="Document list: five open files on the left, a SQL file on the right" width="620">
+
+<img src="images/layout-data.png" alt="Text and grid: a CSV as text and as a grid, the selected cell's line marked" width="620">
+
+**Markdown files** open as text and page side by side (**Write**, **Both**, **Read**), with Undo, Redo, Find,
+Task, Table, Copy and Save under them. Task adds a checkbox to the line or ticks it. Set **Markdown files** to
+**Like other files** to open them as text alone.
+
+**Small screens**: in a window up to 640 pixels wide, such as a folded phone, one bar replaces the menus and
+tabs. Tap the file's name for the open files; a row above the keyboard types `#`, `|`, `{ }` and other characters
+a phone keyboard hides. Long lines wrap. **Same layout** keeps the layout chosen above there too.
+
+In every layout but Tabs, the menus are behind the button at the bar's left end, and **Alt+F** and the other
+menu keys still open them.
+
 ## Display settings and themes
 
 The gear at the end of the menu bar holds the theme (System, Light, Dark, OLED, High contrast, Terminal,
-Paper, Fluent), the header (Standard or Compact), density,
+Paper, Fluent), the [layout](#layouts), the header (Standard or Compact), density,
 text size (75% to 130%, for the interface and the editor), this screen's size, the keyboard shortcuts and a
 reset. The editor's colors follow the theme.
 
@@ -189,8 +216,8 @@ reset. The editor's colors follow the theme.
 
 ## Phones and tablets
 
-The web app works on Android: the menu bar wraps, and tabs, the editor and the status bar fit a folded
-phone. Install it from the browser menu to open it like an app.
+The web app works on Android: a folded phone gets a bar, a file switcher and a key row of its own
+(see [Layouts](#layouts)), and a tablet the same layouts as a PC. Install it from the browser menu to open it like an app.
 
 <img src="images/phone.png" alt="Scratchpad on a folded phone, with a Markdown file open" width="320">
 

@@ -120,15 +120,19 @@ async function start(page: Page, files: string[]) {
   for (const f of files) {
     await page.evaluate((n) => (window as unknown as { __openQueue: string[] }).__openQueue.push(n), f);
     await page.keyboard.press("Control+O");
-    await page.locator(".sp-tab.active", { hasText: f }).waitFor();
+    // Not by the tab: a phone shows the file's name in its bar instead.
+    await page.waitForFunction((n) => (window as unknown as { __scratchpad: { activeTab?: { title: string } } }).__scratchpad.activeTab?.title === n, f);
   }
   // The untitled tab the app starts with.
-  await page.locator(".sp-tab", { hasText: "new 1" }).locator(".sp-tab-close").click().catch(() => undefined);
+  await page.evaluate(() => {
+    const c = (window as unknown as { __scratchpad: { state: { tabs: { id: string; title: string }[] }; closeTab(id: string): unknown } }).__scratchpad;
+    const first = c.state.tabs.find((t) => t.title === "new 1");
+    if (first && c.state.tabs.length > 1) void c.closeTab(first.id);
+  });
   await page.waitForTimeout(800);
 }
 
 async function ready(page: Page) {
-  await page.waitForSelector(".sp-tab");
   await page.waitForSelector(".monaco-editor");
   await page.waitForFunction(() => !!(window as unknown as { __scratchpad?: unknown }).__scratchpad);
 }
@@ -175,8 +179,6 @@ test("viewers", async ({ browser }) => {
   const page = await openPage(browser, { viewport: VIEW, colorScheme: "light" });
   await start(page, ALL);
   await tab(page, "release-notes.md");
-  await page.keyboard.press("Control+Shift+V");
-  await page.locator(".sp-statusbar").getByRole("button", { name: "Split", exact: true }).click();
   await page.locator(".sp-markdown h1").waitFor();
   await page.waitForTimeout(1500);
   await shot(page, "markdown");
@@ -248,6 +250,25 @@ test("dark and phone", async ({ browser }) => {
   await phone.waitForTimeout(800);
   await shot(phone, "phone");
   await phone.close();
+});
+
+test("layouts", async ({ browser }) => {
+  const page = await openPage(browser, { viewport: VIEW, colorScheme: "light" });
+  await start(page, ALL);
+  const layout = async (id: string) => {
+    await page.evaluate((id) => (window as unknown as { __scratchpad: { updateSettings(p: object): void } }).__scratchpad.updateSettings({ layout: id }), id);
+    await page.waitForTimeout(500);
+  };
+  await tab(page, "claims-report.sql");
+  await layout("list");
+  await shot(page, "layout-list");
+  await layout("tabs");
+  await tab(page, "pharmacies.csv");
+  await layout("data");
+  await page.locator(".sp-grid .sp-grid-cell", { hasText: "Medford" }).click();
+  await page.waitForTimeout(500);
+  await shot(page, "layout-data");
+  await page.close();
 });
 
 test("gif: first run", async ({ browser }) => {

@@ -1,5 +1,5 @@
 import type { Command } from "./registry";
-import { BUTTON_SIZES, DENSITIES, HEADERS, isDark, TEXT_SIZES, THEMES } from "../settings/display";
+import { BUTTON_SIZES, DENSITIES, HEADERS, isDark, LAYOUTS, MARKDOWN_LAYOUTS, SMALL_LAYOUTS, TEXT_SIZES, THEMES } from "../settings/display";
 import type { EditorController } from "../editor/controller";
 import { LINE_OPS, type LineOp } from "../text/lineOps";
 import { CASE_OPS, type CaseOp } from "../text/caseOps";
@@ -62,6 +62,11 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "env.open", title: "Environment Variables", category: "Tools", menu: { id: "tools", group: 1, order: 1 }, when: () => !!c.platform.env, run: () => c.openEnvironment() },
 
     // ---------------------------------------------------------------- Edit
+    { id: "edit.undo", title: "Undo", category: "Edit", hint: ["ctrl+z"], menu: { id: "edit", group: 0, order: 1 }, run: () => undo(c, false) },
+    { id: "edit.redo", title: "Redo", category: "Edit", hint: ["ctrl+y", "ctrl+shift+z"], menu: { id: "edit", group: 0, order: 2 }, run: () => undo(c, true) },
+    { id: "edit.copyAll", title: "Copy Selection or Whole File", category: "Edit", menu: { id: "edit", group: 0, order: 3 }, run: () => c.copyAll() },
+    { id: "markdown.task", title: "Markdown: Add or Tick a Task", category: "Edit", menu: { id: "edit", group: 5, order: 1 }, when: () => c.activeTab?.language === "markdown", run: () => c.toggleTask() },
+    { id: "markdown.table", title: "Markdown: Insert a Table", category: "Edit", menu: { id: "edit", group: 5, order: 2 }, when: () => c.activeTab?.language === "markdown", run: () => c.insertTable() },
     { id: "edit.duplicateLine", title: "Duplicate Line", category: "Edit", keys: ["ctrl+d"], editorOnly: true, menu: { id: "edit", group: 1, order: 1 }, run: () => c.triggerEditorAction("editor.action.copyLinesDownAction") },
     { id: "edit.deleteLine", title: "Delete Line", category: "Edit", hint: ["ctrl+shift+k"], editorOnly: true, menu: { id: "edit", group: 1, order: 2 }, run: () => c.triggerEditorAction("editor.action.deleteLines") },
     { id: "edit.moveLineUp", title: "Move Line Up", category: "Edit", hint: ["alt+arrowup"], menu: { id: "edit", group: 1, order: 3 }, run: () => c.triggerEditorAction("editor.action.moveLinesUpAction") },
@@ -122,6 +127,7 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "view.split", title: "Split Editor (Clone Tab)", category: "View", keys: ["ctrl+\\"], menu: { id: "view", group: 1, order: 3 }, run: () => c.toggleSplit() },
     { id: "view.compare", title: "Compare with Tab…", category: "View", keys: ["alt+d"], menu: { id: "view", group: 1, order: 4 }, run: () => c.compareWith() },
     { id: "view.tail", title: "Tail Mode (Follow File)", category: "View", menu: { id: "view", group: 1, order: 5 }, when: () => c.canTail() || c.isTailing(), run: () => c.toggleTail() },
+    { id: "view.files", title: "Switch File…", category: "View", menu: { id: "view", group: 1, order: 6 }, run: () => c.store.setState({ filesOpen: true }) },
     { id: "view.nextTab", title: "Next Tab", category: "View", keys: ["ctrl+tab", "ctrl+pagedown"], global: true, run: () => c.cycleTab(1) },
     { id: "view.prevTab", title: "Previous Tab", category: "View", keys: ["ctrl+shift+tab", "ctrl+pageup"], global: true, run: () => c.cycleTab(-1) },
     { id: "view.wordWrap", title: "Toggle Word Wrap", category: "View", keys: ["alt+z"], menu: { id: "view", group: 2, order: 1 }, run: () => c.updateSettings({ wordWrap: !c.settings.wordWrap }) },
@@ -131,6 +137,9 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "view.display", title: "Display Settings…", category: "View", menu: { id: "view", group: 2, order: 5 }, run: () => c.store.setState({ displayOpen: true }) },
     { id: "view.theme", title: "Toggle Dark/Light Theme", category: "View", menu: { id: "view", group: 2, order: 6 }, run: () => c.updateSettings({ theme: isDark(c.state.shownTheme) ? "light" : "dark" }) },
     ...THEMES.map((t) => ({ id: `view.theme.${t.id}`, title: `Theme: ${t.label}`, category: "View", run: () => c.updateSettings({ theme: t.id }) })),
+    ...LAYOUTS.map((l) => ({ id: `view.layout.${l.id}`, title: `Layout: ${l.label}`, category: "View", run: () => c.updateSettings({ layout: l.id }) })),
+    ...MARKDOWN_LAYOUTS.map((l) => ({ id: `view.markdownLayout.${l.id}`, title: `Markdown Files: ${l.label}`, category: "View", run: () => c.updateSettings({ markdownLayout: l.id }) })),
+    ...SMALL_LAYOUTS.map((l) => ({ id: `view.smallLayout.${l.id}`, title: `Small Screens: ${l.label}`, category: "View", run: () => c.updateSettings({ smallLayout: l.id }) })),
     ...HEADERS.map((h) => ({ id: `view.header.${h.id}`, title: `Header: ${h.label}`, category: "View", run: () => c.updateSettings({ header: h.id }) })),
     ...TEXT_SIZES.map((z) => ({ id: `view.textSize.${z}`, title: `Text Size: ${z}%`, category: "View", run: () => c.updateSettings({ textSize: z }) })),
     ...DENSITIES.map((d) => ({ id: `view.density.${d.id}`, title: `Density: ${d.label}`, category: "View", run: () => c.updateSettings({ density: d.id }) })),
@@ -198,6 +207,11 @@ export function builtinCommands(c: EditorController): EditorCommand[] {
     { id: "help.about", title: "About Scratchpad", category: "Help", menu: { id: "help", group: 2, order: 1 }, run: () => c.confirm("Scratchpad", `Scratchpad 0.1.0 (${c.platform.name}).\nA Notepad++-style editor built on Monaco.`, [{ id: "ok", label: "OK", primary: true }]) },
   ];
   return cmds;
+}
+
+function undo(c: EditorController, redo: boolean) {
+  const id = c.focusedTabId;
+  if (id && !c.getTab(id)?.readOnly) c.undoTab(id, redo);
 }
 
 function toggleSidebar(c: EditorController, view: "folder" | "outline") {

@@ -28,6 +28,27 @@ export const BUTTON_SIZES = [
   { id: "small", label: "Small", tip: "About 24px tall, the smallest target the accessibility guidelines allow" },
 ] as const;
 
+/** How the window is arranged. Kept in settings.json only: nothing is drawn before it has loaded. */
+export const LAYOUTS = [
+  { id: "tabs", label: "Tabs", tip: "The menus, a row of tabs and the editor" },
+  { id: "list", label: "Document list", tip: "The open files down the left side, each with its first line" },
+  { id: "data", label: "Text and grid", tip: "One bar, and CSV or JSON as text and grid side by side" },
+] as const;
+export const MARKDOWN_LAYOUTS = [
+  { id: "write", label: "Write and read", tip: "Text and page side by side, with a Markdown toolbar under them" },
+  { id: "plain", label: "Like other files", tip: "Opens as text, with no toolbar" },
+] as const;
+export const SMALL_LAYOUTS = [
+  { id: "folded", label: "Folded", tip: "Up to 640 pixels wide: a file switcher, a row of extra keys, and wrapped lines" },
+  { id: "same", label: "Same layout", tip: "The layout chosen above at every width" },
+] as const;
+export type LayoutId = (typeof LAYOUTS)[number]["id"];
+export type MarkdownLayoutId = (typeof MARKDOWN_LAYOUTS)[number]["id"];
+export type SmallLayoutId = (typeof SMALL_LAYOUTS)[number]["id"];
+
+export interface Arrangement { layout: LayoutId; markdownLayout: MarkdownLayoutId; smallLayout: SmallLayoutId }
+export const DEFAULT_ARRANGEMENT: Arrangement = { layout: "tabs", markdownLayout: "write", smallLayout: "folded" };
+
 export type ThemeId = (typeof THEMES)[number]["id"];
 export type ShownTheme = Exclude<ThemeId, "system">;
 export type HeaderId = (typeof HEADERS)[number]["id"];
@@ -63,6 +84,14 @@ export function normalizeDisplay(v: Partial<Record<keyof Display, unknown>> | nu
     density: pick(v?.density, DENSITIES.map((d) => d.id), DEFAULT_DENSITY),
     textSize: pick(v?.textSize, TEXT_SIZES, DEFAULT_TEXT_SIZE),
     buttonSize: pick(v?.buttonSize, BUTTON_SIZES.map((b) => b.id), DEFAULT_BUTTON_SIZE),
+  };
+}
+
+export function normalizeArrangement(v: Partial<Record<keyof Arrangement, unknown>>): Arrangement {
+  return {
+    layout: pick(v.layout, LAYOUTS.map((l) => l.id), DEFAULT_ARRANGEMENT.layout),
+    markdownLayout: pick(v.markdownLayout, MARKDOWN_LAYOUTS.map((l) => l.id), DEFAULT_ARRANGEMENT.markdownLayout),
+    smallLayout: pick(v.smallLayout, SMALL_LAYOUTS.map((l) => l.id), DEFAULT_ARRANGEMENT.smallLayout),
   };
 }
 

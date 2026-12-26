@@ -41,6 +41,7 @@ notepad-zero) offer the same display settings in the same place. A change to the
 - Renaming a stored id needs a migration wherever the setting is read so a saved value keeps working; test it.
 
 Here: the gear is `DisplaySettingsButton` at the end of `MenuBar`, opening `DisplaySettingsDialog`. Its sections run
-Theme, Header, Density, Text size, Button size, This screen, Keyboard shortcuts, and Reset display settings. System follows
+Theme, Layout, Header, Density, Text size, Button size, Markdown files, Small screens, This screen, Keyboard shortcuts,
+and Reset display settings. System follows
 the device between Light and Dark, and Monaco's editor theme reads the same CSS variables. Every display option also
 has a command in `packages/core/src/commands/builtin.ts`.

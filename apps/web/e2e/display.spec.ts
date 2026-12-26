@@ -26,7 +26,7 @@ test("the gear sets theme, density, text size and button size at once, the edito
   const gear = page.getByRole("button", { name: "Display settings", exact: true });
   await expect(gear).toHaveAttribute("title", /button size/i);
   await gear.click();
-  await expect(dialog(page).locator(".sp-display-legend")).toHaveText(["Theme", "Header", "Density", "Text size", "Button size", "This screen"]);
+  await expect(dialog(page).locator(".sp-display-legend")).toHaveText(["Theme", "Layout", "Header", "Density", "Text size", "Button size", "Markdown files", "Small screens", "This screen"]);
   const themes = dialog(page).getByRole("group", { name: "Theme" });
   await expect(themes.getByRole("button")).toHaveText(["System", "Light", "Dark", "OLED", "High contrast", "Terminal", "Paper", "Fluent"]);
   await expect(themes.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");

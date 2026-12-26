@@ -214,13 +214,13 @@ escape, XML pretty-print, SHA-256), compare two tabs, outline (functions, SQL pr
 palette, language auto-detect + manual override, Display settings, font settings.
 ❌ Hex view (P2), spell check (P2).
 
-**Display settings** (the gear at the menu bar's end, View › Display Settings…, or `Theme:`, `Header:`, `Density:`,
-`Text Size:` and `Button Size:` in the command palette) hold what every one of the owner's apps offers, in the same
+**Display settings** (the gear at the menu bar's end, View › Display Settings…, or `Theme:`, `Layout:`, `Header:`,
+`Density:`, `Text Size:` and `Button Size:` in the command palette) hold what every one of the owner's apps offers, in the same
 order: **Theme** (System, the default, follows the device's light or dark mode; Light; Dark; OLED, true black for
-AMOLED screens; High contrast; then md-notebook's Terminal, Paper and Fluent), **Header** (Standard, Compact), **Density** (Compact, Normal, Cozy), **Text size** (75% to 130%, for the interface and
-the editor's font), **Button size** (Auto, Medium, Small), **This screen**, **Keyboard shortcuts** and **Reset display
-settings**. They are saved in settings.json as `theme`, `header`, `density`, `textSize` and `buttonSize`, with a copy in
-localStorage so the next start paints in them before settings.json loads. Colours and fonts (Segoe UI Variable,
+AMOLED screens; High contrast; then md-notebook's Terminal, Paper and Fluent), **Layout** (Tabs, Document list, Text and grid), **Header** (Standard, Compact), **Density** (Compact, Normal, Cozy), **Text size** (75% to 130%, for the interface and
+the editor's font), **Button size** (Auto, Medium, Small), **Markdown files** (Write and read, Like other files), **Small screens** (Folded, Same layout), **This screen**, **Keyboard shortcuts** and **Reset display
+settings**. They are saved in settings.json as `theme`, `layout`, `header`, `density`, `textSize`, `buttonSize`, `markdownLayout` and `smallLayout`;
+the ones that change colours and sizes have a copy in localStorage so the next start paints in them before settings.json loads. Colours and fonts (Segoe UI Variable,
 Cascadia Code) come from `packages/core/src/palette.css`, identical in the owner's other apps, and the editor's theme
 is built from the same colours.
 
