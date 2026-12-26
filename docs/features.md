@@ -70,7 +70,8 @@ line tools: sort (text, numbers, ignoring case), remove duplicate or empty lines
 Case conversions include UPPER, lower, Title, camelCase and snake_case. Macros record and replay keys.
 Text transforms cover Base64, URL encoding, JSON escaping, XML pretty-printing and SHA-256.
 
-All of it is in the command palette (**Ctrl+Shift+P**), each command with its key.
+All of it is in the command palette (**Ctrl+Shift+P**, or the search box in the menu bar), each command with
+its key. Type `?` first to list only the commands with a key.
 
 <img src="images/palette.png" alt="The command palette, filtered to line operations" width="620">
 
@@ -171,11 +172,14 @@ in the `keybindings` section of Settings; the menus, palette and this list follo
 <img src="images/shortcuts.png" alt="The Keyboard Shortcuts dialog, by section" width="620">
 
 F1 follows the standard shared with the other apps of this family (md-notebook, CSV Inspector, Release Log
-Analytics, ZipToContext, excel lite and Execution Plan Analyzer). The palette stays on **Ctrl+Shift+P**.
+Analytics, ZipToContext, excel lite and Execution Plan Analyzer). The palette stays on **Ctrl+Shift+P**;
+outside the editor **Ctrl+K** and **/** open it too, and **?** lists the shortcuts. **Alt** and a letter opens
+a menu (**Alt+F** for File), then the arrow keys and Enter run it.
 
 ## Display settings and themes
 
-The gear at the end of the menu bar holds the theme (System, Light, Dark, OLED, High contrast), density,
+The gear at the end of the menu bar holds the theme (System, Light, Dark, OLED, High contrast, Terminal,
+Paper, Fluent), the header (Standard or Compact), density,
 text size (75% to 130%, for the interface and the editor), this screen's size, the keyboard shortcuts and a
 reset. The editor's colors follow the theme.
 

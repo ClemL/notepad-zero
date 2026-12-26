@@ -214,12 +214,12 @@ escape, XML pretty-print, SHA-256), compare two tabs, outline (functions, SQL pr
 palette, language auto-detect + manual override, Display settings, font settings.
 ❌ Hex view (P2), spell check (P2).
 
-**Display settings** (the gear at the menu bar's end, View › Display Settings…, or `Theme:`, `Density:`,
+**Display settings** (the gear at the menu bar's end, View › Display Settings…, or `Theme:`, `Header:`, `Density:`,
 `Text Size:` and `Button Size:` in the command palette) hold what every one of the owner's apps offers, in the same
 order: **Theme** (System, the default, follows the device's light or dark mode; Light; Dark; OLED, true black for
-AMOLED screens; High contrast), **Density** (Compact, Normal, Cozy), **Text size** (75% to 130%, for the interface and
+AMOLED screens; High contrast; then md-notebook's Terminal, Paper and Fluent), **Header** (Standard, Compact), **Density** (Compact, Normal, Cozy), **Text size** (75% to 130%, for the interface and
 the editor's font), **Button size** (Auto, Medium, Small), **This screen**, **Keyboard shortcuts** and **Reset display
-settings**. They are saved in settings.json as `theme`, `density`, `textSize` and `buttonSize`, with a copy in
+settings**. They are saved in settings.json as `theme`, `header`, `density`, `textSize` and `buttonSize`, with a copy in
 localStorage so the next start paints in them before settings.json loads. Colours and fonts (Segoe UI Variable,
 Cascadia Code) come from `packages/core/src/palette.css`, identical in the owner's other apps, and the editor's theme
 is built from the same colours.
@@ -252,7 +252,8 @@ in the menus and in the palette. Keys the editor handles itself (Find, Replace, 
 Comment) are a command's `hint`: shown everywhere, never rebound. Buttons name their keys in their tooltips.
 
 F1 follows the standard shared with the owner's other apps (F1 lists the shortcuts) rather than VS Code's (F1 opens
-the palette); the palette stays on Ctrl+Shift+P. Ctrl+Shift+V keeps VS Code's meaning here (toggle preview), where the
+the palette); the palette stays on Ctrl+Shift+P, and outside the editor Ctrl+K and `/` open it and `?` lists the shortcuts.
+Alt and a letter opens a menu (Alt+F for File), and the arrow keys, Enter and a first letter run it. Ctrl+Shift+V keeps VS Code's meaning here (toggle preview), where the
 other apps use it for paste.
 
 ## Deviations from the spec

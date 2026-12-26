@@ -59,7 +59,7 @@ when you reopen the app.
 
 ### 2. Run any command from the palette
 
-Press **Ctrl+Shift+P** and type part of a command: *sort*, *upper*, *dedupe*, *base64*, *compare*. Each
+Press **Ctrl+Shift+P**, or the search box in the menu bar, and type part of a command: *sort*, *upper*, *dedupe*, *base64*, *compare*. Each
 command shows its key, so the palette is also how you learn the shortcuts.
 
 <img src="images/palette.png" alt="The command palette filtered to line operations" width="620">
@@ -88,6 +88,7 @@ instead.
 ## Tips for a first week
 
 - **F1** lists every shortcut, with a filter.
+- **Alt** and a letter opens a menu: **Alt+F** for File, **Alt+V** for View.
 - **Ctrl+Shift+F** finds across open tabs, or across a folder in Edge, Chrome and the desktop app.
 - **Alt+D** compares the current tab with another.
 - **Ctrl+Shift+M** opens Problems: T-SQL, PowerShell, JSON, CSV, `.env`, Markdown and YAML are checked as

@@ -57,16 +57,19 @@ README's "Repository layout" and "Architecture notes" cover the full structure.
   `packages/core/src/providers/index.ts`; `apps/web/src/platform.ts` and `apps/desktop/src/platform.ts` implement them.
 * **Encoding and EOL logic lives once in core** (`packages/core/src/text/encoding.ts`). Providers move raw bytes
   (`readBytes`/`writeBytes`); the Rust crate mirrors the same rules for multi-file find/replace.
-* **Display settings (`theme`, `density`, `textSize`, `buttonSize`)** live in `settings.json` (`packages/core/src/settings/settings.ts`),
+* **Display settings (`theme`, `header`, `density`, `textSize`, `buttonSize`)** live in `settings.json` (`packages/core/src/settings/settings.ts`),
   normalized by `normalizeDisplay()` in `packages/core/src/settings/display.ts`. Because `settings.json` loads
   asynchronously (IndexedDB on web, file on desktop), `applyDisplay()` also writes a copy to `localStorage` under
   `scratchpad:display`, and `applyStoredDisplay()` applies it synchronously before React renders.
 * **Colours and fonts come from `packages/core/src/palette.css`**, shared verbatim with ZipToContext and the owner's
   other apps. `packages/core/src/styles.css` maps them onto `--bg`, `--fg`, etc., and `EditorController.defineMonacoTheme`
   reads those computed CSS variables into Monaco.
+* **The look and menus follow md-notebook**: `packages/core/src/looks.css` (Terminal, Paper, Fluent) and `chrome.css` are
+  shared with the owner's other apps, and every dialog calls `useBackToClose` (`.claude/rules/shared-files.md`).
 * **Commands and shortcuts live in `packages/core/src/commands/builtin.ts`.** Every new setting or action gets a
-  command there so the command palette (`Ctrl+Shift+P`) can reach it. `F1` opens the Keyboard Shortcuts dialog
-  (matching the owner's other apps, not VS Code's palette); `Ctrl+Shift+V` toggles preview.
+  command there so the command palette (`Ctrl+Shift+P`, and `Ctrl+K` or `/` outside the editor) can reach it. `F1` opens the Keyboard Shortcuts dialog
+  (matching the owner's other apps, not VS Code's palette), and `?` does outside the editor; `Ctrl+Shift+V` toggles preview. Menus open with `Alt` and
+  their letter (`MenuBar.tsx`).
 * **Grid work stays in `packages/core/src/grid/dataWorker.ts`** (PapaParse, JSON flatten, sort, filter, stats, export);
   the UI pages 256-row blocks into `@tanstack/react-virtual`.
 * **Desktop file scope is enforced in Rust.** No Tauri `fs` or `shell` plugin permissions are granted to the webview;
