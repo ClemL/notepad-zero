@@ -26,9 +26,9 @@ test("the gear sets theme, density, text size and button size at once, the edito
   const gear = page.getByRole("button", { name: "Display settings", exact: true });
   await expect(gear).toHaveAttribute("title", /button size/i);
   await gear.click();
-  await expect(dialog(page).locator(".sp-display-legend")).toHaveText(["Theme", "Density", "Text size", "Button size", "This screen"]);
+  await expect(dialog(page).locator(".sp-display-legend")).toHaveText(["Theme", "Header", "Density", "Text size", "Button size", "This screen"]);
   const themes = dialog(page).getByRole("group", { name: "Theme" });
-  await expect(themes.getByRole("button")).toHaveText(["System", "Light", "Dark", "OLED", "High contrast"]);
+  await expect(themes.getByRole("button")).toHaveText(["System", "Light", "Dark", "OLED", "High contrast", "Terminal", "Paper", "Fluent"]);
   await expect(themes.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");
   const buttons = dialog(page).getByRole("group", { name: "Button size" });
   await expect(buttons.getByRole("button")).toHaveText(["Auto", "Medium", "Small"]);
@@ -37,6 +37,9 @@ test("the gear sets theme, density, text size and button size at once, the edito
     ["Dark", "dark", "rgb(16, 18, 22)"],
     ["OLED", "oled", "rgb(0, 0, 0)"],
     ["High contrast", "contrast", "rgb(255, 255, 255)"],
+    ["Terminal", "terminal", "rgb(15, 17, 21)"],
+    ["Paper", "paper", "rgb(255, 253, 248)"],
+    ["Fluent", "fluent", "rgb(31, 31, 31)"],
   ] as const) {
     await themes.getByRole("button", { name, exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", id);
@@ -66,11 +69,24 @@ test("the gear sets theme, density, text size and button size at once, the edito
   await gear.click();
   await dialog(page).getByRole("button", { name: "Reset display settings" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  for (const a of ["data-density", "data-text", "data-buttons"]) await expect(page.locator("html")).not.toHaveAttribute(a, /.+/);
+  for (const a of ["data-header", "data-density", "data-text", "data-buttons"]) await expect(page.locator("html")).not.toHaveAttribute(a, /.+/);
   await expect(dialog(page).getByRole("group", { name: "Button size" }).getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
   await dialog(page).getByRole("button", { name: /^Keyboard shortcuts/ }).click();
   await expect(page.getByRole("dialog", { name: "Keyboard Shortcuts" })).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
+});
+
+test("Header: Compact slims the bars, leaves the search icon, and is kept", async ({ page }) => {
+  const height = async () => (await page.locator(".sp-menubar").boundingBox())!.height + (await page.locator(".sp-tabbar").boundingBox())!.height;
+  const before = await height();
+  await page.getByRole("button", { name: "Display settings", exact: true }).click();
+  await dialog(page).getByRole("group", { name: "Header" }).getByRole("button", { name: "Compact" }).click();
+  await page.keyboard.press("Escape");
+  expect(await height()).toBeLessThan(before);
+  await expect(page.getByText("Search or run a command…")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Search or run a command" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-header", "compact");
 });
 
 test("Button size caps Cozy controls at 32px for Medium and shrinks controls to 24px for Small", async ({ page }) => {
@@ -116,6 +132,16 @@ for (const screen of SCREENS) {
     await page.getByRole("button", { name: "Display settings", exact: true }).click();
     await dialog(page).getByRole("group", { name: "Text size" }).getByRole("button", { name: "130%" }).click();
     await expect(page.getByRole("button", { name: "Display settings", exact: true })).toBeInViewport();
+    await page.keyboard.press("Escape");
+    for (const key of ["Alt+e", "Alt+v", "Alt+h"]) {
+      await page.keyboard.press(key);
+      const menu = (await page.getByRole("menu").boundingBox())!;
+      expect(menu.x).toBeGreaterThanOrEqual(0);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(screen.width);
+      expect((await page.locator(".sp-menubar").boundingBox())!.x).toBe(0);
+      await page.keyboard.press("Escape");
+    }
+    await page.getByRole("button", { name: "Display settings", exact: true }).click();
     const box = (await dialog(page).boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(screen.width);

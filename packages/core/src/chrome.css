@@ -1,0 +1,168 @@
+/*
+ * The controls every one of the owner's apps draws alike, taken from md-notebook: key caps, the
+ * header's search-and-command box, the command palette and the skip link. This file is identical in
+ * Execution-plan-analyzer, excel-lite, Local-zero-sql and notepad-zero; change every copy together
+ * (sha1sum chrome.css).
+ *
+ * It reads --ui-* variables only. Each app's own stylesheet maps them onto its colours once, on
+ * :root: --ui-bg, --ui-panel, --ui-border, --ui-fg, --ui-dim, --ui-accent and --ui-hover.
+ */
+kbd {
+  display: inline-block;
+  padding: 0 5px;
+  font: calc(11px * var(--text-scale)) / 1.4 var(--font-mono);
+  color: var(--ui-dim);
+  white-space: nowrap;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+}
+
+/* A button drawn as a text field: it opens the palette, where the typing happens. */
+button.omnibox {
+  display: inline-flex;
+  flex: 1 1 120px;
+  align-items: center;
+  gap: 7px;
+  min-width: 34px;
+  max-width: 420px;
+  overflow: hidden;
+  color: var(--ui-dim);
+  text-align: left;
+  cursor: text;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+}
+
+button.omnibox:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+}
+
+.omnibox svg,
+.omnibox kbd {
+  flex: none;
+}
+
+.omnibox-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-header="compact"] .omnibox kbd {
+  display: none;
+}
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  background: rgba(8, 10, 13, 0.55);
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 70vh;
+  overflow: hidden;
+  color: var(--ui-fg);
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.palette input {
+  width: 100%;
+  min-height: 0;
+  padding: 11px 12px;
+  font: calc(14px * var(--text-scale)) var(--font-mono);
+  color: var(--ui-fg);
+  background: var(--ui-bg);
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+  border-radius: 0;
+  outline: none;
+}
+
+.palette ul {
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.palette li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(7px * var(--density)) 8px;
+  font-size: calc(13px * var(--text-scale));
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.palette li.active {
+  background: var(--ui-hover);
+}
+
+.palette li[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.palette-group {
+  flex: 0 0 calc(76px * var(--text-scale));
+  font-size: calc(11px * var(--text-scale));
+  color: var(--ui-dim);
+}
+
+.palette-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.palette li.palette-empty {
+  color: var(--ui-dim);
+  cursor: default;
+}
+
+@media (hover: none) {
+  .palette li {
+    min-height: 38px;
+  }
+}
+
+/* High contrast: the chosen row is outlined as well as tinted. */
+:root[data-theme="contrast"] .palette li.active {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+}
+
+/* Off screen until focused, then the first thing on the page. */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 8px;
+  z-index: 300;
+  padding: 8px 12px;
+  font-size: calc(13px * var(--text-scale));
+  color: var(--ui-fg);
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-accent);
+  border-radius: 4px;
+}
+
+.skip-link:focus {
+  top: 8px;
+}

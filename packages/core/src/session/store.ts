@@ -95,9 +95,11 @@ export interface DialogRequest {
   resolve: (r: { button: string; values: Record<string, string> }) => void;
 }
 
-export interface QuickPickItem { id: string; label: string; detail?: string; keys?: string; }
+export interface QuickPickItem { id: string; label: string; detail?: string; keys?: string; group?: string; }
 export interface QuickPickRequest {
   placeholder: string;
+  /** The dialog's name for a screen reader. */
+  name: string;
   items: QuickPickItem[];
   resolve: (id: string | null) => void;
 }

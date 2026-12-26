@@ -1,0 +1,59 @@
+/*
+ * md-notebook's own looks, Terminal, Paper and Fluent, as colour tokens for the owner's other apps:
+ * Execution-plan-analyzer, excel-lite, Local-zero-sql and notepad-zero. This file is identical in
+ * each; change every copy together (sha1sum looks.css). palette.css holds the shared five themes.
+ *
+ * Like palette.css it only defines variables, under the same names, so an app maps a look onto its
+ * own colour names exactly as it maps Light or Dark. Surfaces, text and accents are md-notebook's
+ * (app/globals.css for Terminal, app/themes.css for the others). Every text colour clears 4.5:1 on
+ * its look's bg, surface and surface-2.
+ */
+:root {
+  /* Terminal: md-notebook's original, blue-black with fixed-width type. */
+  --terminal-bg: #0f1115;
+  --terminal-surface: #161a21;
+  --terminal-surface-2: #1b2028;
+  --terminal-border: #2a313c;
+  --terminal-border-strong: #3a4350;
+  --terminal-text: #d7dee8;
+  --terminal-text-muted: #8b97a8;
+  --terminal-accent: #7cc4ff;
+  --terminal-accent-contrast: #0f1115;
+  --terminal-accent-soft: #1d3a52;
+  --terminal-danger: #ff7b72;
+  --terminal-warning: #e0c04a;
+  --terminal-success: #8ce0a6;
+  --terminal-selection: #24496a;
+
+  /* Paper: warm paper with a rust accent. */
+  --paper-bg: #f6f3ec;
+  --paper-surface: #fffdf8;
+  --paper-surface-2: #f3efe6;
+  --paper-border: #e6e0d2;
+  --paper-border-strong: #d3cbb8;
+  --paper-text: #2a2724;
+  --paper-text-muted: #6c665b;
+  --paper-accent: #9a4a24;
+  --paper-accent-contrast: #ffffff;
+  --paper-accent-soft: #f3e2d6;
+  --paper-danger: #b3261e;
+  --paper-warning: #7d5a00;
+  --paper-success: #1f6a35;
+  --paper-selection: #eed8c8;
+
+  /* Fluent: neutral gray with a violet accent, as in Teams. */
+  --fluent-bg: #1f1f1f;
+  --fluent-surface: #292929;
+  --fluent-surface-2: #2f2f2f;
+  --fluent-border: #3a3a3a;
+  --fluent-border-strong: #474747;
+  --fluent-text: #e8e8e8;
+  --fluent-text-muted: #adadad;
+  --fluent-accent: #9a9ef7;
+  --fluent-accent-contrast: #141414;
+  --fluent-accent-soft: #35376b;
+  --fluent-danger: #f1707b;
+  --fluent-warning: #e0c04a;
+  --fluent-success: #6ccb8a;
+  --fluent-selection: #41437f;
+}

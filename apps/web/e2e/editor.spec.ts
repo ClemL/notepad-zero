@@ -171,7 +171,7 @@ test("command palette lists and runs commands", async ({ page }) => {
   await page.keyboard.press("Control+Shift+P");
   await expect(page.locator(".sp-quickpick input")).toBeFocused();
   await page.keyboard.type("upper");
-  await expect(page.locator(".sp-quickpick-item.sel")).toContainText("UPPERCASE");
+  await expect(page.locator(".sp-quickpick li.active")).toContainText("UPPERCASE");
   await page.keyboard.press("Escape");
   await page.click(".monaco-editor .view-lines");
   await page.keyboard.type("b\na\nc");

@@ -2,6 +2,8 @@ import { createRoot } from "react-dom/client";
 import { applyStoredDisplay } from "./settings/display";
 import { createElement } from "react";
 import "./palette.css";
+import "./looks.css";
+import "./chrome.css";
 import "./styles.css";
 import { setupMonaco } from "./editor/monacoSetup";
 import { EditorController } from "./editor/controller";

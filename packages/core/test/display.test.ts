@@ -44,8 +44,8 @@ function installDomStub() {
 
 describe("display settings", () => {
   it("are the shared themes, densities, text sizes and button sizes, in the standard order", () => {
-    expect(THEMES.map((t) => t.label)).toEqual(["System", "Light", "Dark", "OLED", "High contrast"]);
-    expect(THEMES.map((t) => t.id)).toEqual(["system", "light", "dark", "oled", "contrast"]);
+    expect(THEMES.map((t) => t.label)).toEqual(["System", "Light", "Dark", "OLED", "High contrast", "Terminal", "Paper", "Fluent"]);
+    expect(THEMES.map((t) => t.id)).toEqual(["system", "light", "dark", "oled", "contrast", "terminal", "paper", "fluent"]);
     expect(DENSITIES.map((d) => d.id)).toEqual(["compact", "normal", "cozy"]);
     expect([...TEXT_SIZES]).toEqual(["75", "90", "100", "115", "130"]);
     expect(BUTTON_SIZES.map((b) => b.id)).toEqual(["auto", "medium", "small"]);
@@ -67,11 +67,12 @@ describe("display settings", () => {
   it("keep saved values, migrate stored objects without buttonSize, and drop values they do not know", () => {
     expect(mergeSettings({ theme: "light", buttonSize: "medium" })).toMatchObject({ theme: "light", buttonSize: "medium" });
     expect(mergeSettings({ theme: "dark", buttonSize: "small" })).toMatchObject({ theme: "dark", buttonSize: "small" });
-    const odd = mergeSettings({ theme: "solarized", density: "roomy", textSize: "200", buttonSize: "huge" });
+    const odd = mergeSettings({ theme: "solarized", header: "tall", density: "roomy", textSize: "200", buttonSize: "huge" });
     expect([odd.theme, odd.density, odd.textSize, odd.buttonSize]).toEqual(["system", "normal", "100", "auto"]);
-    expect(normalizeDisplay(null)).toEqual({ theme: "system", density: "normal", textSize: "100", buttonSize: "auto" });
-    expect(normalizeDisplay({ theme: "dark", density: "compact", textSize: "115" })).toEqual({
+    expect(normalizeDisplay(null)).toEqual({ theme: "system", header: "standard", density: "normal", textSize: "100", buttonSize: "auto" });
+    expect(normalizeDisplay({ theme: "dark", header: "standard", density: "compact", textSize: "115" })).toEqual({
       theme: "dark",
+      header: "standard",
       density: "compact",
       textSize: "115",
       buttonSize: "auto",
@@ -80,7 +81,7 @@ describe("display settings", () => {
 
   it("apply and restore data-buttons before paint, removing the attribute at Auto", () => {
     const { dataset, store } = installDomStub();
-    applyDisplay({ theme: "dark", density: "cozy", textSize: "115", buttonSize: "small" });
+    applyDisplay({ theme: "dark", header: "standard", density: "cozy", textSize: "115", buttonSize: "small" });
     expect(dataset).toEqual({ theme: "dark", density: "cozy", text: "115", buttons: "small" });
 
     // Simulate a fresh page start reading the stored copy before settings.json loads.
@@ -89,20 +90,21 @@ describe("display settings", () => {
     delete dataset.text;
     delete dataset.buttons;
     const restored = applyStoredDisplay();
-    expect(restored).toEqual({ theme: "dark", density: "cozy", textSize: "115", buttonSize: "small" });
+    expect(restored).toEqual({ theme: "dark", header: "standard", density: "cozy", textSize: "115", buttonSize: "small" });
     expect(dataset).toEqual({ theme: "dark", density: "cozy", text: "115", buttons: "small" });
 
-    applyDisplay({ theme: "dark", density: "normal", textSize: "100", buttonSize: "medium" });
+    applyDisplay({ theme: "dark", header: "compact", density: "normal", textSize: "100", buttonSize: "medium" });
+    expect(dataset.header).toBe("compact");
     expect(dataset.buttons).toBe("medium");
     expect(dataset.density).toBeUndefined();
     expect(dataset.text).toBeUndefined();
 
-    applyDisplay({ theme: "system", density: "normal", textSize: "100", buttonSize: "auto" });
+    applyDisplay({ theme: "system", header: "standard", density: "normal", textSize: "100", buttonSize: "auto" });
     expect(dataset.buttons).toBeUndefined();
 
     // Stored payload with an unknown buttonSize falls back to Auto.
-    store.set("scratchpad:display", JSON.stringify({ theme: "oled", density: "compact", textSize: "90", buttonSize: "xl" }));
-    expect(applyStoredDisplay()).toEqual({ theme: "oled", density: "compact", textSize: "90", buttonSize: "auto" });
+    store.set("scratchpad:display", JSON.stringify({ theme: "oled", header: "standard", density: "compact", textSize: "90", buttonSize: "xl" }));
+    expect(applyStoredDisplay()).toEqual({ theme: "oled", header: "standard", density: "compact", textSize: "90", buttonSize: "auto" });
     expect(dataset.buttons).toBeUndefined();
   });
 

@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useController } from "./hooks";
 import { formatKeys } from "../commands/keys";
+import { menuKeys } from "./MenuBar";
 import type { EditorController } from "../editor/controller";
 
 export interface ShortcutRow { label: string; keys: string }
 export interface ShortcutSection { title: string; rows: ShortcutRow[] }
+
+/** The keys all of the owner's apps share; the editor and text fields keep these three for typing. */
+const PAGE_ROWS: ShortcutRow[] = [
+  { label: "Command palette, outside the editor", keys: formatKeys(["ctrl+k", "/"]) },
+  { label: "This list, outside the editor", keys: "?" },
+];
 
 /** Keys the editor answers to that no command or menu item names. */
 const EDITOR_ROWS: ShortcutRow[] = [
@@ -28,7 +35,7 @@ export function shortcutSections(c: EditorController): ShortcutSection[] {
     rows.push({ label: cmd.title, keys: formatKeys(keys) });
     sections.set(title, rows);
   }
-  return [{ title: "Editor", rows: EDITOR_ROWS }, ...[...sections].map(([title, rows]) => ({ title, rows }))];
+  return [{ title: "Everywhere", rows: [...PAGE_ROWS, ...menuKeys(c.commands.all())] }, { title: "Editor", rows: EDITOR_ROWS }, ...[...sections].map(([title, rows]) => ({ title, rows }))];
 }
 
 export function ShortcutsDialog() {

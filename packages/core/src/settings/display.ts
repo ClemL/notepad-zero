@@ -1,4 +1,4 @@
-// Display settings: the theme, density, text size and button size every one of the owner's apps offers, with the
+// Display settings: the theme, header, density, text size and button size every one of the owner's apps offers, with the
 // same ids, labels and order. They live in settings.json with the rest, which loads asynchronously (IndexedDB on the
 // web, a file on the desktop), so a copy is kept in localStorage and applied before the app first renders.
 
@@ -8,6 +8,13 @@ export const THEMES = [
   { id: "dark", label: "Dark", tip: "Light text on a dark background" },
   { id: "oled", label: "OLED", tip: "True black for AMOLED screens, with dimmed text" },
   { id: "contrast", label: "High contrast", tip: "Black on white, strong borders and focus rings" },
+  { id: "terminal", label: "Terminal", tip: "md-notebook's original: blue-black with fixed-width type" },
+  { id: "paper", label: "Paper", tip: "Warm paper with a rust accent" },
+  { id: "fluent", label: "Fluent", tip: "Neutral gray with a violet accent, as in Teams" },
+] as const;
+export const HEADERS = [
+  { id: "standard", label: "Standard", tip: "The menus, the search box and the tabs at full height" },
+  { id: "compact", label: "Compact", tip: "Slimmer menu and tab bars, with the search box as an icon" },
 ] as const;
 export const DENSITIES = [
   { id: "compact", label: "Compact" },
@@ -23,17 +30,20 @@ export const BUTTON_SIZES = [
 
 export type ThemeId = (typeof THEMES)[number]["id"];
 export type ShownTheme = Exclude<ThemeId, "system">;
+export type HeaderId = (typeof HEADERS)[number]["id"];
 export type DensityId = (typeof DENSITIES)[number]["id"];
 export type TextSizeId = (typeof TEXT_SIZES)[number];
 export type ButtonSizeId = (typeof BUTTON_SIZES)[number]["id"];
 
 export const DEFAULT_THEME: ThemeId = "system";
+export const DEFAULT_HEADER: HeaderId = "standard";
 export const DEFAULT_DENSITY: DensityId = "normal";
 export const DEFAULT_TEXT_SIZE: TextSizeId = "100";
 export const DEFAULT_BUTTON_SIZE: ButtonSizeId = "auto";
 
 export interface Display {
   theme: ThemeId;
+  header: HeaderId;
   density: DensityId;
   textSize: TextSizeId;
   buttonSize: ButtonSizeId;
@@ -49,6 +59,7 @@ const pick = <T extends string>(value: unknown, ids: readonly T[], fallback: T):
 export function normalizeDisplay(v: Partial<Record<keyof Display, unknown>> | null | undefined): Display {
   return {
     theme: pick(v?.theme, THEMES.map((t) => t.id), DEFAULT_THEME),
+    header: pick(v?.header, HEADERS.map((h) => h.id), DEFAULT_HEADER),
     density: pick(v?.density, DENSITIES.map((d) => d.id), DEFAULT_DENSITY),
     textSize: pick(v?.textSize, TEXT_SIZES, DEFAULT_TEXT_SIZE),
     buttonSize: pick(v?.buttonSize, BUTTON_SIZES.map((b) => b.id), DEFAULT_BUTTON_SIZE),
@@ -61,7 +72,7 @@ export function shownTheme(theme: ThemeId, prefersDark: boolean): ShownTheme {
   return prefersDark ? "dark" : "light";
 }
 
-export const isDark = (t: ShownTheme): boolean => t === "dark" || t === "oled";
+export const isDark = (t: ShownTheme): boolean => t === "dark" || t === "oled" || t === "terminal" || t === "fluent";
 
 export const textScale = (t: TextSizeId): number => Number(t) / 100;
 
@@ -69,12 +80,14 @@ function prefersDark(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
 }
 
-/** Sets data-theme (always the shown one, so CSS needs no media query), data-density, data-text and data-buttons. */
+/** Sets data-theme (always the shown one, so CSS needs no media query), data-header, data-density, data-text and data-buttons. */
 export function applyDisplay(d: Display): ShownTheme {
   const shown = shownTheme(d.theme, prefersDark());
   if (typeof document === "undefined") return shown;
   const root = document.documentElement;
   root.dataset.theme = shown;
+  if (d.header === DEFAULT_HEADER) delete root.dataset.header;
+  else root.dataset.header = d.header;
   if (d.density === DEFAULT_DENSITY) delete root.dataset.density;
   else root.dataset.density = d.density;
   if (d.textSize === DEFAULT_TEXT_SIZE) delete root.dataset.text;
