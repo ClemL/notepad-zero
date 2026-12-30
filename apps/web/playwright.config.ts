@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = Number(process.env.PORT ?? 4173);
 const baseURL = `http://localhost:${PORT}`;
 const executablePath = process.env.CHROMIUM_PATH || undefined;
+// PW_CHANNEL=msedge runs the suite in the installed Microsoft Edge (Windows CI); unset, Playwright's Chromium.
+const channel = process.env.PW_CHANNEL || undefined;
 
 export default defineConfig({
   testDir: "e2e",
@@ -18,7 +20,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 850 }, launchOptions: { executablePath } },
+      use: { ...devices["Desktop Chrome"], channel, viewport: { width: 1400, height: 850 }, launchOptions: { executablePath } },
     },
   ],
   webServer: {

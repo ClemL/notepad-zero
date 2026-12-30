@@ -101,10 +101,17 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
     }));
   });
 
+  /**
+   * Drops the rows on screen. Called as soon as a sort or filter is sent, not when it returns: the worker answers in
+   * order, so a click on a row still drawn in the old order would be resolved against the new one.
+   */
+  const invalidateRows = () => { cache.current.clear(); loading.current.clear(); setViewGen((g) => g + 1); };
+
   // Filters → worker (debounced).
   useEffect(() => {
     const t = setTimeout(() => {
-      void client.filter(filters, quick).then((n) => { cache.current.clear(); loading.current.clear(); setRowCount(n); setViewGen((g) => g + 1); });
+      invalidateRows();
+      void client.filter(filters, quick).then((n) => { setRowCount(n); invalidateRows(); });
     }, 200);
     return () => clearTimeout(t);
   }, [client, filters, quick]);
@@ -146,8 +153,9 @@ export function DataGrid({ client, info, generation, onCellInfo, onDrill, export
   const toggleSort = async (col: number) => {
     const next = !sort || sort.col !== col ? { col, dir: "asc" as const } : sort.dir === "asc" ? { col, dir: "desc" as const } : null;
     setSort(next);
+    invalidateRows();
     const n = await client.sort(col, next?.dir ?? null);
-    cache.current.clear(); loading.current.clear(); setRowCount(n); setViewGen((g) => g + 1);
+    setRowCount(n); invalidateRows();
   };
 
   const showStats = async (col: number, x: number) => {

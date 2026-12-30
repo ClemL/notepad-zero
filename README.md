@@ -270,6 +270,16 @@ other apps use it for paste.
 | Session under `%APPDATA%\Scratchpad\session\` | Same on Windows; platform app-data folder elsewhere | – |
 | `monaco-yaml` schema lint | Syntax-only YAML lint | Deferred |
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request to `main`, on pushes to `main`, and on demand:
+
+| Job | Runner | What it runs |
+|---|---|---|
+| Web (Linux) | `ubuntu-latest` | `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm build:desktop-ui`, `pnpm e2e` (Chromium) |
+| Windows tests | `windows-latest` | `pnpm test:rust` (including the registry, job-object and PowerShell tests that only build on Windows), `pnpm test:sidecar`, `pnpm e2e` in Microsoft Edge (`PW_CHANNEL=msedge`), PSScriptAnalyzer on the PowerShell scripts, and `scripts/setup-windows.ps1 -SkipInstallDeps` |
+| Windows installer | `windows-latest` | `tauri:build` (sidecar + MSI and NSIS installers), uploaded as the run's `scratchpad-windows-<sha>` artifact for 14 days. Unsigned |
+
 ## Verification status
 
 | Check | Result |
