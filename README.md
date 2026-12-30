@@ -276,7 +276,7 @@ other apps use it for paste.
 
 | Job | Runner | What it runs |
 |---|---|---|
-| Web (Linux) | `ubuntu-latest` | `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm build:desktop-ui`, `pnpm e2e` (Chromium) |
+| Web (Linux) | `ubuntu-latest` | `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm build:desktop-ui`, `pnpm e2e` in Google Chrome (`PW_CHANNEL=chrome`) |
 | Windows tests | `windows-latest` | `pnpm test:rust` (including the registry, job-object and PowerShell tests that only build on Windows), `pnpm test:sidecar`, `pnpm e2e` in Microsoft Edge (`PW_CHANNEL=msedge`), PSScriptAnalyzer on the PowerShell scripts, and `scripts/setup-windows.ps1 -SkipInstallDeps` |
 | Windows installer | `windows-latest` | `tauri:build` (sidecar + MSI and NSIS installers), uploaded as the run's `scratchpad-windows-<sha>` artifact for 14 days. Unsigned |
 

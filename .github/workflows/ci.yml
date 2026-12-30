@@ -33,9 +33,14 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm build:desktop-ui
-      - name: Install Chromium for Playwright
-        run: pnpm --filter @scratchpad/web exec playwright install --with-deps --no-shell chromium
-      - run: pnpm e2e
+      # Google Chrome comes with the runner image. Playwright's own Chromium build is not used: it crashes when a page
+      # reads a file handle back from IndexedDB (see apps/web/playwright.config.ts).
+      - name: Google Chrome version
+        run: google-chrome --version
+      - name: E2E in Google Chrome
+        run: pnpm e2e
+        env:
+          PW_CHANNEL: chrome
       - name: Upload Playwright results
         if: failure()
         uses: actions/upload-artifact@v5
