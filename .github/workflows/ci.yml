@@ -34,7 +34,7 @@ jobs:
       - run: pnpm build
       - run: pnpm build:desktop-ui
       - name: Install Chromium for Playwright
-        run: pnpm --filter @scratchpad/web exec playwright install --with-deps chromium
+        run: pnpm --filter @scratchpad/web exec playwright install --with-deps --no-shell chromium
       - run: pnpm e2e
       - name: Upload Playwright results
         if: failure()

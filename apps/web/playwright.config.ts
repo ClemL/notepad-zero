@@ -3,8 +3,10 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = Number(process.env.PORT ?? 4173);
 const baseURL = `http://localhost:${PORT}`;
 const executablePath = process.env.CHROMIUM_PATH || undefined;
-// PW_CHANNEL=msedge runs the suite in the installed Microsoft Edge (Windows CI); unset, Playwright's Chromium.
-const channel = process.env.PW_CHANNEL || undefined;
+// Full Chromium by default, not Playwright's headless shell: the shell's browser process crashes when a page reloads
+// with a FileSystemFileHandle stored in IndexedDB, which every session-restore test does. PW_CHANNEL=msedge runs the
+// suite in the installed Microsoft Edge (Windows CI).
+const channel = process.env.PW_CHANNEL || "chromium";
 
 export default defineConfig({
   testDir: "e2e",
