@@ -103,13 +103,7 @@ pub async fn fs_write(request: Request<'_>, st: State<'_, AppState>) -> R<()> {
 }
 
 pub fn write_atomic(p: &Path, bytes: &[u8]) -> R<()> {
-    let tmp = p.with_file_name(format!(".{}.scratchpad-tmp", p.file_name().and_then(|s| s.to_str()).unwrap_or("file")));
-    let r = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, p));
-    if r.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        std::fs::write(p, bytes).map_err(|e| io_err(p, e))?;
-    }
-    Ok(())
+    scratchpad_native::fsio::write_atomic(p, bytes).map_err(|e| io_err(p, e))
 }
 
 fn percent_decode(s: &str) -> String {
@@ -542,17 +536,5 @@ mod tests {
         collect_paths(&v, &mut out);
         out.sort();
         assert_eq!(out, ["/x/a.sql", "/y/b.md"]);
-    }
-
-    #[test]
-    fn atomic_write_replaces_content() {
-        let d = std::env::temp_dir().join(format!("sp-aw-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let f = d.join("a.txt");
-        std::fs::write(&f, "old content that is longer").unwrap();
-        write_atomic(&f, b"new").unwrap();
-        assert_eq!(std::fs::read(&f).unwrap(), b"new");
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
-        std::fs::remove_dir_all(d).unwrap();
     }
 }

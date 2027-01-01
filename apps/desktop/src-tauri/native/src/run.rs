@@ -1,5 +1,8 @@
 //! PowerShell runner (spec §4.4): builds the exact command line, streams stdout/stderr line by line,
 //! and kills the whole process tree on Stop (Windows: job object with KILL_ON_JOB_CLOSE).
+//!
+//! The process starts suspended and joins the job before it runs its first instruction. Joined after starting, a
+//! script could launch a child in the gap, and that child would sit outside the job and survive Stop.
 
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read};
@@ -127,8 +130,9 @@ pub fn has_mark_of_the_web(path: &str) -> bool {
 #[cfg(windows)]
 mod job {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
     use windows::Win32::System::JobObjects::*;
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+    use windows::Win32::System::Threading::{OpenProcess, OpenThread, ResumeThread, PROCESS_SET_QUOTA, PROCESS_TERMINATE, THREAD_SUSPEND_RESUME};
 
     pub struct Job(pub HANDLE);
     unsafe impl Send for Job {}
@@ -154,6 +158,39 @@ mod job {
             }
         }
     }
+    /// Resumes a process started with CREATE_SUSPENDED. std::process::Command keeps no handle to the main thread,
+    /// so the process's threads (a suspended process has exactly one) are found in a Toolhelp snapshot.
+    pub fn resume_process(pid: u32) -> windows::core::Result<()> {
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0)?;
+            let mut entry = THREADENTRY32 { dwSize: std::mem::size_of::<THREADENTRY32>() as u32, ..Default::default() };
+            let mut resumed = 0;
+            let mut result = Ok(());
+            let mut more = Thread32First(snap, &mut entry).is_ok();
+            while more {
+                if entry.th32OwnerProcessID == pid {
+                    match OpenThread(THREAD_SUSPEND_RESUME, false, entry.th32ThreadID) {
+                        Ok(t) => {
+                            if ResumeThread(t) == u32::MAX {
+                                result = Err(windows::core::Error::from_thread());
+                            } else {
+                                resumed += 1;
+                            }
+                            let _ = CloseHandle(t);
+                        }
+                        Err(e) => result = Err(e),
+                    }
+                }
+                more = Thread32Next(snap, &mut entry).is_ok();
+            }
+            let _ = CloseHandle(snap);
+            if resumed == 0 && result.is_ok() {
+                result = Err(windows::core::Error::from_thread());
+            }
+            result
+        }
+    }
+
     impl Drop for Job {
         fn drop(&mut self) {
             unsafe {
@@ -178,6 +215,13 @@ impl RunningProcess {
         if let Some(j) = &self.job {
             j.terminate();
             return;
+        }
+        // Elsewhere the child leads its own process group (see spawn); signal the whole group, so a command the shell
+        // started does not outlive Stop and keep the output pipes open.
+        #[cfg(unix)]
+        {
+            let pid = self.child.lock().unwrap().id();
+            let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
         let _ = self.child.lock().unwrap().kill();
     }
@@ -210,15 +254,28 @@ pub fn spawn(program: &Path, args: &[String], cwd: Option<&str>, temp_file: Opti
     if let Some(d) = cwd {
         cmd.current_dir(d);
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        const CREATE_SUSPENDED: u32 = 0x0000_0004;
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
     }
     let mut child = cmd.spawn().map_err(|e| format!("Could not start {}: {e}", program.display()))?;
+    // Without a job (creation refused, e.g. by a policy), Stop still kills the shell itself.
     #[cfg(windows)]
     let job = job::Job::for_pid(child.id()).ok().map(Arc::new);
+    #[cfg(windows)]
+    if let Err(e) = job::resume_process(child.id()) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("Could not start {}: {e}", program.display()));
+    }
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
     let command_line = display_command_line(program, args);
@@ -256,7 +313,7 @@ pub fn spawn(program: &Path, args: &[String], cwd: Option<&str>, temp_file: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     use std::sync::mpsc;
 
     #[test]
@@ -307,6 +364,64 @@ mod tests {
         let lines: Vec<(String, String)> = rx.try_iter().collect();
         assert!(lines.contains(&("out".into(), "out1\n".into())));
         assert!(lines.contains(&("err".into(), "err1\n".into())));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn streams_output_and_exit_code_on_windows() {
+        let (tx, rx) = mpsc::channel::<(String, String)>();
+        let tx2 = tx.clone();
+        let (etx, erx) = mpsc::channel();
+        let _p = spawn(
+            Path::new("cmd.exe"),
+            &["/d".into(), "/c".into(), "echo out1& echo err1 1>&2& exit /b 7".into()],
+            None,
+            None,
+            Callbacks {
+                on_stdout: Box::new(move |s| tx.send(("out".into(), s)).unwrap()),
+                on_stderr: Box::new(move |s| tx2.send(("err".into(), s)).unwrap()),
+                on_exit: Box::new(move |c| etx.send(c).unwrap()),
+            },
+        )
+        .unwrap();
+        // The process starts suspended: an exit code proves it was resumed.
+        assert_eq!(erx.recv_timeout(std::time::Duration::from_secs(20)).unwrap(), 7);
+        let lines: Vec<(String, String)> = rx.try_iter().map(|(k, l)| (k, l.trim_end().to_string())).collect();
+        assert!(lines.contains(&("out".into(), "out1".into())), "{lines:?}");
+        assert!(lines.contains(&("err".into(), "err1".into())), "{lines:?}");
+    }
+
+    /// Stop ends the children a script started, not just the shell. (The start-up gap that suspended start closes is
+    /// microseconds wide, too narrow to hit on demand; this checks the job itself.)
+    #[cfg(windows)]
+    #[test]
+    fn kill_stops_the_whole_process_tree() {
+        use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+        let (tx, rx) = mpsc::channel::<String>();
+        let (etx, erx) = mpsc::channel();
+        let script = "$c = Start-Process -FilePath ping.exe -ArgumentList '-n','120','127.0.0.1' -WindowStyle Hidden -PassThru; Write-Output \"child=$($c.Id)\"; Start-Sleep -Seconds 120";
+        let shell = resolve_shell(Shell::Pwsh).unwrap();
+        let p = spawn(
+            &shell,
+            &["-NoLogo".into(), "-NoProfile".into(), "-NonInteractive".into(), "-Command".into(), script.into()],
+            None,
+            None,
+            Callbacks { on_stdout: Box::new(move |s| { let _ = tx.send(s); }), on_stderr: Box::new(|_| {}), on_exit: Box::new(move |c| { let _ = etx.send(c); }) },
+        )
+        .unwrap();
+        let line = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("the script never reported its child");
+        let child_pid: u32 = line.trim().strip_prefix("child=").expect(&line).parse().unwrap();
+        let child = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, child_pid) }.expect("child is running");
+
+        p.kill();
+
+        assert!(erx.recv_timeout(std::time::Duration::from_secs(20)).is_ok(), "the run never ended");
+        let waited = unsafe { WaitForSingleObject(child, 10_000) };
+        unsafe {
+            let _ = CloseHandle(child);
+        }
+        assert_eq!(waited, WAIT_OBJECT_0, "the script's child survived Stop");
     }
 
     #[cfg(unix)]
