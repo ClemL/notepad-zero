@@ -2,6 +2,7 @@
 //! Kept free of Tauri so it can be unit-tested on any OS; Windows-only pieces are behind `cfg(windows)`.
 
 pub mod env;
+pub mod fsio;
 pub mod rpc;
 pub mod run;
 pub mod scope;

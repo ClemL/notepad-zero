@@ -415,13 +415,7 @@ pub fn replace_apply(paths: &[(String, String)], q: &SearchQuery, replacement: &
                 return Err("file changed since the preview; run the preview again".into());
             }
             let out = encode_file(&after, tf.encoding, tf.eol)?;
-            // Write to a temp file in the same folder, then rename, so a crash never leaves a half-written file.
-            let tmp = format!("{path}.scratchpad-tmp");
-            std::fs::write(&tmp, &out).map_err(|e| e.to_string())?;
-            std::fs::rename(&tmp, path).map_err(|e| {
-                let _ = std::fs::remove_file(&tmp);
-                e.to_string()
-            })?;
+            crate::fsio::write_atomic(Path::new(path), &out).map_err(|e| e.to_string())?;
             Ok(count)
         })();
         match r {

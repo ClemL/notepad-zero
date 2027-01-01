@@ -121,6 +121,13 @@ The sidecar can also be pointed at explicitly with `SCRATCHPAD_SIDECAR=<path to 
    `setx`). Each apply writes a JSON backup of both scopes first, then writes, then broadcasts
    `WM_SETTINGCHANGE("Environment")`. Machine writes run in an elevated copy of the app
    (`scratchpad.exe --elevated-env-apply <request.json>`, UAC `runas`); the main window never runs elevated.
+6. **Desktop saves are atomic** (`native/src/fsio.rs`, used by Save and by replace in files). The new bytes go to a
+   temp file beside the original, flushed to disk, which `ReplaceFileW` then swaps in: unlike a rename, that keeps the
+   file's ACL, attributes, creation time and alternate data streams (Mark-of-the-Web). A file another program holds
+   open without delete sharing is written in place instead; other errors (a full disk) leave the original untouched.
+7. **PowerShell runs cannot leave processes behind.** The shell starts suspended, joins a job object
+   (`KILL_ON_JOB_CLOSE`), then resumes, so even a child it starts in its first instant is inside the job and Stop
+   ends the whole tree. Outside Windows the shell leads its own process group and Stop signals the group.
 
 ## Spec coverage
 
@@ -175,7 +182,7 @@ unavailable the desktop falls back to the browser linters and retries the helper
 
 | Feature | Status | Notes |
 |---|---|---|
-| Save and Run (F5), Run Selection (F8), Stop (Shift+F5) | ✅ | `pwsh -NoLogo -NoProfile -NonInteractive -File <path>`, cwd = file folder; falls back to `powershell.exe`. F8 temp file in `%TEMP%\Scratchpad\` (UTF-8 BOM, CRLF), deleted after the run. Stop terminates the job object (whole tree) |
+| Save and Run (F5), Run Selection (F8), Stop (Shift+F5) | ✅ | `pwsh -NoLogo -NoProfile -NonInteractive -File <path>`, cwd = file folder; falls back to `powershell.exe`. F8 temp file in `%TEMP%\Scratchpad\` (UTF-8 BOM, CRLF), deleted after the run. Stop terminates the job object (whole tree); the shell joins the job before it runs its first instruction |
 | Output panel: stdout/stderr (red), exit code, duration, `file:line` links, exact command line header | ✅ | |
 | `param()` prompt | ✅ | AST via the pwsh worker; switches become checkboxes |
 | Profile toggle, explicit `-ExecutionPolicy Bypass` toggle | ✅ | Both off by default |
@@ -293,6 +300,7 @@ other apps use it for paste.
 | Desktop smoke test (Linux, Xvfb) | app starts, opens a file passed on the command line, shows sidecar/fallback T-SQL markers, writes the session |
 | PowerShell worker | ping, `ps.lint` parse errors, `ps.parameters` verified with pwsh 7.6 (PSScriptAnalyzer not installed in CI) |
 
-**Not verified here (needs Windows):** registry round trip against `HKCU\Software\Scratchpad\Test`, Machine writes
-through UAC, `WM_SETTINGCHANGE` visibility in a new terminal, job-object kill of a process tree, Mark-of-the-Web
-detection, WebView2 rendering, installers and file associations, Azure SQL against a real database.
+**Covered by CI's Windows job, not by these local runs:** the registry round trip against
+`HKCU\Software\Scratchpad\Test`, the job-object kill of a process tree, and `ReplaceFileW` keeping a file's alternate
+data streams, hidden attribute and creation time. **Still manual:** Machine writes through UAC, `WM_SETTINGCHANGE`
+visibility in a new terminal, Mark-of-the-Web detection, WebView2 rendering, installers and file associations, Azure SQL against a real database.
