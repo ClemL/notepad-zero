@@ -113,6 +113,7 @@ pnpm test:sidecar       # dotnet test (MSTest)
 ```
 
 With Chromium outside Playwright's store: `CHROMIUM_PATH=/path/to/chrome pnpm e2e`.
+`PW_CHANNEL=msedge pnpm e2e` runs the suite in installed Edge, as the Windows CI job does (`.github/workflows/ci.yml`).
 
 ## Style
 
